@@ -1,7 +1,7 @@
 use arpg_core::ArpgGame;
 use arpg_game_server::GameServerAdapter;
 use arpg_protocol::JsonProtocol;
-use game_server::{DEFAULT_RECONNECT_GRACE_TICKS, WebTransportConfig, serve_with_shutdown};
+use game_server::{DEFAULT_RECONNECT_GRACE_TICKS, SingleMatchServer, WebTransportConfig};
 use std::env;
 use std::error::Error;
 use std::path::PathBuf;
@@ -43,7 +43,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let (shutdown_sender, shutdown_receiver) = mpsc::channel(1);
     let shutdown_forwarder = install_shutdown_forwarder(shutdown_sender)?;
 
-    let result = serve_with_shutdown(
+    let result = SingleMatchServer::new(
         simulation,
         DEFAULT_RECONNECT_GRACE_TICKS,
         WebTransportConfig {
@@ -54,8 +54,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
             recovery_path,
             drain_grace: Duration::from_millis(drain_grace_ms),
         },
-        shutdown_receiver,
     )
+    .shutdown(shutdown_receiver)
+    .serve()
     .await;
     shutdown_forwarder.abort();
     if let Err(error) = shutdown_forwarder.await
