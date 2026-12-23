@@ -1,7 +1,8 @@
-// #55: the released Ranger bundle loads with the game core and stands in for every player.
+// #55: the released body, dressed at setup, loads with the game core and stands in for every
+// player.
 import { expect, leaveWorld, test } from "./fixtures.js";
 
-const MANIFEST = "**/characters/humanoid-ranger-male/manifest.json";
+const MANIFEST = "**/characters/humanoid-body-male/manifest.json";
 
 test("the game waits for the character bundle, then enters the world with the humanoid", async ({
   page,
@@ -14,11 +15,13 @@ test("the game waits for the character bundle, then enters the world with the hu
   });
   await page.goto(appUrl);
   await expect(page.getByRole("status").first()).toHaveText("Ready", { timeout: 60_000 });
-  expect(requested).toContain("/arpg/characters/humanoid-ranger-male/manifest.json");
+  expect(requested).toContain("/arpg/characters/humanoid-body-male/manifest.json");
   expect(requested.some((path) => path.endsWith(".gltf"))).toBe(true);
   expect(requested.filter((path) => path.endsWith(".ktx2")).length).toBeGreaterThan(0);
   expect(requested.filter((path) => path.endsWith(".clips.glb"))).toHaveLength(1);
-  expect(requested.filter((path) => path.endsWith(".bin"))).toHaveLength(3);
+  // The body, its garments, the sword and the shield.
+  expect(requested.filter((path) => path.endsWith(".bin"))).toHaveLength(4);
+  expect(requested.some((path) => path.endsWith(".garments.bin"))).toBe(true);
   expect(requested.some((path) => path.endsWith(".tar"))).toBe(false);
   expect(requested.some((path) => path.includes("/resources/"))).toBe(false);
 

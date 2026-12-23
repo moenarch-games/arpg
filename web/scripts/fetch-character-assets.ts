@@ -3,6 +3,13 @@ import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CHARACTER_BUNDLES } from "../src/character-bundles.js";
+import {
+  type GarmentDescriptor,
+  type Gltf,
+  type Outfit,
+  dressCharacter,
+} from "./dress-character.ts";
+import { readTar } from "./fetch-combat-effects.ts";
 
 type Bundle = {
   release: string;
@@ -12,6 +19,8 @@ type Bundle = {
   variant: string;
   /** `index` and `ref` name the release the items come from, when not the character's own. */
   equipment: { index?: string; ref?: string; items: Record<string, { key: string }> };
+  /** The garment library release and what the character wears from it. */
+  clothing?: { tar: string; descriptor: string; ref: string; outfit: Outfit };
 };
 type DownloadEntry = {
   key: string;
@@ -19,6 +28,7 @@ type DownloadEntry = {
   files: string[];
   textures: string[];
   clips?: string;
+  bytes?: number;
 };
 type DownloadIndex = { schema: string; entries: DownloadEntry[] };
 const safeFile = (path: string) => /^[\w.-]+$/.test(path) && path !== "." && path !== "..";
@@ -26,6 +36,16 @@ const absent = (error: NodeJS.ErrnoException) => {
   if (error.code === "ENOENT") return null;
   throw error;
 };
+
+const allPresent = async (directory: string, files: readonly string[]) =>
+  (
+    await Promise.all(
+      files.map(async (path) => {
+        const info = await stat(resolve(directory, path)).catch(absent);
+        return info?.isFile() === true && info.size > 0;
+      }),
+    )
+  ).every(Boolean);
 
 export async function prepareCharacterAssets({
   web,
@@ -48,12 +68,15 @@ export async function prepareCharacterAssets({
     // The items come from their own release when the bundle names one (asset-tooling #517).
     const equipmentSource =
       bundle.equipment.index && bundle.equipment.ref ? bundle.equipment : null;
-    const [indexText, refText, equipmentIndexText, equipmentRefText] = await Promise.all([
-      request(bundle.index).then((r) => r.text()),
-      request(bundle.ref).then((r) => r.text()),
-      equipmentSource ? request(equipmentSource.index!).then((r) => r.text()) : null,
-      equipmentSource ? request(equipmentSource.ref!).then((r) => r.text()) : null,
-    ]);
+    const { clothing } = bundle;
+    const [indexText, refText, equipmentIndexText, equipmentRefText, clothingRef] =
+      await Promise.all([
+        request(bundle.index).then((r) => r.text()),
+        request(bundle.ref).then((r) => r.text()),
+        equipmentSource ? request(equipmentSource.index!).then((r) => r.text()) : null,
+        equipmentSource ? request(equipmentSource.ref!).then((r) => r.text()) : null,
+        clothing ? request(clothing.ref).then((r) => r.text()) : null,
+      ]);
     const parse = (indexJson: string, refJson: string) => {
       const index = JSON.parse(indexJson) as DownloadIndex;
       const ref = JSON.parse(refJson) as { sha256: string };
@@ -101,7 +124,21 @@ export async function prepareCharacterAssets({
     ].sort();
     if (!files.every(safeFile)) throw new Error("Release contains an unsafe filename");
     const manifestText = JSON.stringify({ ...index, entries }) + "\n";
-    const current = await readFile(resolve(target, "manifest.json"), "utf8").catch(absent);
+    // A dressed character's manifest names files made here, so the released one is kept in
+    // `dressed.json` with what the character was dressed from.
+    const dressedFrom =
+      clothing && JSON.stringify({ released: manifestText, clothingRef, outfit: clothing.outfit });
+    const dressed = JSON.parse(
+      (await readFile(resolve(target, "dressed.json"), "utf8").catch(absent)) ?? "null",
+    ) as { from: string; files: string[] } | null;
+    const current =
+      dressed && dressedFrom
+        ? dressed.from === dressedFrom && (await allPresent(target, dressed.files))
+          ? manifestText
+          : null
+        : dressedFrom || dressed
+          ? null
+          : await readFile(resolve(target, "manifest.json"), "utf8").catch(absent);
     const currentRef = await readFile(resolve(target, "export.ref.json"), "utf8").catch(absent);
     const currentEquipmentRef = await readFile(
       resolve(target, "equipment.export.ref.json"),
@@ -146,7 +183,18 @@ export async function prepareCharacterAssets({
       if (same) {
         for (const path of missing) await rename(resolve(stage, path), resolve(target, path));
       } else {
-        await writeFile(resolve(stage, "manifest.json"), manifestText);
+        if (clothing) {
+          const [body, ...rest] = entries;
+          const made = await dress(stage, body!, bundle.key, clothing, request);
+          await writeFile(
+            resolve(stage, "manifest.json"),
+            JSON.stringify({ ...index, entries: [made.entry, ...rest] }) + "\n",
+          );
+          await writeFile(
+            resolve(stage, "dressed.json"),
+            JSON.stringify({ from: dressedFrom, files: made.files }) + "\n",
+          );
+        } else await writeFile(resolve(stage, "manifest.json"), manifestText);
         await writeFile(resolve(stage, "export.ref.json"), refText);
         if (equipmentRefText !== null)
           await writeFile(resolve(stage, "equipment.export.ref.json"), equipmentRefText);
@@ -180,6 +228,50 @@ export async function prepareCharacterAssets({
     changes.push(file);
   }
   return changes;
+}
+// Replaces the staged body's glTF by the dressed one and adds the garments' files beside it.
+async function dress(
+  stage: string,
+  body: DownloadEntry,
+  figure: string,
+  clothing: NonNullable<Bundle["clothing"]>,
+  request: (url: string) => Promise<Response>,
+) {
+  const [descriptor, tar] = await Promise.all([
+    request(clothing.descriptor).then((r) => r.json() as Promise<GarmentDescriptor>),
+    request(clothing.tar).then((r) => r.arrayBuffer()),
+  ]);
+  const scene = body.files.find((path) => path.endsWith(".gltf"));
+  if (!scene) throw new Error(`${figure} has no glTF`);
+  const bufferName = scene.replace(/\.gltf$/, ".garments.bin");
+  const plain = await readFile(resolve(stage, scene), "utf8");
+  const made = dressCharacter({
+    body: JSON.parse(plain) as Gltf,
+    figure,
+    outfit: clothing.outfit,
+    library: { descriptor, files: readTar(new Uint8Array(tar)) },
+    bufferName,
+  });
+  const written = new Map<string, string | Uint8Array>([
+    [scene, JSON.stringify(made.document)],
+    [bufferName, made.buffer],
+    ...made.textures,
+  ]);
+  if (![...written.keys()].every(safeFile)) throw new Error("Unsafe garment filename");
+  let bytes = (body.bytes ?? 0) - Buffer.byteLength(plain);
+  for (const [path, data] of written) {
+    await writeFile(resolve(stage, path), data);
+    bytes += Buffer.byteLength(data);
+  }
+  return {
+    entry: {
+      ...body,
+      files: [...body.files, bufferName],
+      textures: [...body.textures, ...made.textures.keys()],
+      ...(body.bytes === undefined ? {} : { bytes }),
+    },
+    files: [...written.keys()],
+  };
 }
 if (import.meta.main) {
   const web = resolve(dirname(fileURLToPath(import.meta.url)), "..");

@@ -17,13 +17,38 @@ const heavyStrike = () =>
     active: segment("Sword_Regular_C", 0.65, 0.85),
     recovery: segment("Sword_Regular_C", 0.85, 2),
   });
-export const RANGER_BUNDLE = Object.freeze({
-  release: "humanoid-ranger-male",
+const zone = (texture, colour) => Object.freeze({ texture, colour });
+export const HERO_BUNDLE = Object.freeze({
+  release: "humanoid-body-male",
   index:
-    "https://github.com/moritzbrantner/asset-tooling/releases/download/humanoid-ranger-male/humanoid-ranger-male.index.json",
-  ref: "https://github.com/moritzbrantner/asset-tooling/releases/download/humanoid-ranger-male/export.ref.json",
-  key: "humanoid.ranger.male",
+    "https://github.com/moritzbrantner/asset-tooling/releases/download/humanoid-body-male/humanoid-body-male.index.json",
+  ref: "https://github.com/moritzbrantner/asset-tooling/releases/download/humanoid-body-male/export.ref.json",
+  key: "humanoid.body.male",
   variant: "default",
+  // What the hero wears over the generic body: the Ranger's hood, tunic and armour from the
+  // humanoid-clothing garment library. Setup dresses him once (`scripts/dress-character.ts`).
+  clothing: Object.freeze({
+    tar: "https://github.com/moritzbrantner/asset-tooling/releases/download/humanoid-clothing/humanoid-clothing.kit.tar",
+    descriptor:
+      "https://github.com/moritzbrantner/asset-tooling/releases/download/humanoid-clothing/descriptor.json",
+    ref: "https://github.com/moritzbrantner/asset-tooling/releases/download/humanoid-clothing/export.ref.json",
+    outfit: Object.freeze({
+      meshes: Object.freeze([
+        "ranger.hood",
+        "ranger.tunic",
+        "ranger.pauldron",
+        "ranger.bracers",
+        "ranger.belts",
+        "ranger.trousers",
+        "ranger.boots",
+      ]),
+      zones: Object.freeze({
+        cloth: zone("wool", "forest"),
+        leather: zone("leather", "saddle"),
+        metal: zone("iron", "iron"),
+      }),
+    }),
+  }),
   // Presentation data for the character's clips (#188). Gaits are in-place clips; each
   // `speed` is the ground speed (m/s) its stride matches, used to scale playback, and
   // `upTo` the authoritative speed up to which that gait is chosen.
@@ -116,4 +141,4 @@ export const RANGER_BUNDLE = Object.freeze({
   }),
 });
 
-export const CHARACTER_BUNDLES = Object.freeze([RANGER_BUNDLE]);
+export const CHARACTER_BUNDLES = Object.freeze([HERO_BUNDLE]);
