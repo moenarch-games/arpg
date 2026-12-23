@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import { RANGER_BUNDLE } from "./character-bundles.js";
+import { HERO_BUNDLE } from "./character-bundles.js";
 import { chooseClip, createCharacterLayer, presentedFacing } from "./character-layer.ts";
 
-const animation = RANGER_BUNDLE.animation;
+const animation = HERO_BUNDLE.animation;
 const DEATH_SECONDS = 2.4;
 
 function fakeAsset(extraClips: { name: string; duration: number }[] = []) {
@@ -345,7 +345,7 @@ test("the humanoid stands at the body's feet and rises with a jump without chang
   expect(transitions(instance)).toEqual([]);
 });
 
-// The Ranger's combat, reaction, bow and jump clips (humanoid-clips durations).
+// The hero's combat, reaction, bow and jump clips (humanoid-clips durations).
 const COMBAT_CLIPS = [
   { name: "Sword_Regular_A", duration: 0.4333 },
   { name: "Sword_Regular_A_Rec", duration: 0.9667 },

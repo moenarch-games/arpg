@@ -17,7 +17,7 @@ import {
 } from "@moritzbrantner/three-d-renderer/imported-character";
 import { createEquipment } from "./character-equipment.ts";
 import { createCharacterAssets } from "./character-assets.ts";
-import { RANGER_BUNDLE } from "./character-bundles.js";
+import { HERO_BUNDLE } from "./character-bundles.js";
 import { createCharacterLayer } from "./character-layer.ts";
 import { applyProfile, validateRegistry } from "@moritzbrantner/input-bindings";
 import { keyLabelForAction } from "./binding-labels.js";
@@ -231,7 +231,7 @@ function requestedRunSeed() {
   return parseRunSeed(new URLSearchParams(location.search).get("seed"));
 }
 
-// The Ranger character bundle (#55), unpacked into the static `characters/` directory by
+// The hero (#55): the generic body dressed at setup, unpacked into the static `characters/` directory by
 // setup. Loaded once per page with the game core and shared by every session.
 // Preloading and drawing share the persistent game canvas and actual renderer.
 let characterRenderer = null;
@@ -263,7 +263,7 @@ const textureCapabilities = {
   },
 };
 const characterAssets = createCharacterAssets({
-  bundle: RANGER_BUNDLE,
+  bundle: HERO_BUNDLE,
   baseUrl: `${import.meta.env.BASE_URL}characters/`,
   fetch: (url) => fetch(url),
   // The character, its equipment items and its sockets (#183) from the same bundle.
@@ -274,7 +274,7 @@ const characterAssets = createCharacterAssets({
       transcoderPath: `${import.meta.env.BASE_URL}decoders/basis/`,
     };
     const character = await adaptImportedCharacterBundle(source, decoderOptions);
-    const { equipment: data } = RANGER_BUNDLE;
+    const { equipment: data } = HERO_BUNDLE;
     const items = Object.fromEntries(
       await Promise.all(
         Object.entries(data.items).map(async ([id, item]) => [
@@ -364,7 +364,7 @@ function GameCanvas({
       cancelFrame: (handle) => cancelAnimationFrame(handle),
       characters: createCharacterLayer({
         getAsset: characterAssets.get,
-        animation: RANGER_BUNDLE.animation,
+        animation: HERO_BUNDLE.animation,
         // Animation follows the simulation's fixed tick (arpg-core TICK_HZ).
         tickHz: 60,
       }),

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import * as THREE from "three";
-import { RANGER_BUNDLE } from "./character-bundles.js";
+import { HERO_BUNDLE } from "./character-bundles.js";
 import { createEquipment } from "./character-equipment.ts";
 
 const sockets = {
@@ -59,19 +59,19 @@ function character() {
 
 test("loadouts place items on the right-handed sockets by data", () => {
   const { made, items: loaded } = items();
-  const equipment = createEquipment({ data: RANGER_BUNDLE.equipment, items: loaded, sockets });
-  const ranger = character();
-  const unequip = equipment.equip(ranger, "swordAndShield");
-  expect(ranger.attached.map((entry) => [entry.item.id, entry.joint, entry.frame])).toEqual([
+  const equipment = createEquipment({ data: HERO_BUNDLE.equipment, items: loaded, sockets });
+  const hero = character();
+  const unequip = equipment.equip(hero, "swordAndShield");
+  expect(hero.attached.map((entry) => [entry.item.id, entry.joint, entry.frame])).toEqual([
     ["sword", "hand_r", "grip"],
     ["shield", "hand_l", "grip"],
   ]);
   const translation = new THREE.Vector3().setFromMatrixPosition(
-    new THREE.Matrix4().fromArray(ranger.attached[0].socket),
+    new THREE.Matrix4().fromArray(hero.attached[0].socket),
   );
   expect(translation.toArray().map((v) => +v.toFixed(6))).toEqual([0.1, 0.2, 0.3]);
   unequip();
-  expect(ranger.attached.every((entry) => entry.detached)).toBe(true);
+  expect(hero.attached.every((entry) => entry.detached)).toBe(true);
   expect(made.every((item) => item.disposed)).toBe(true);
 
   const archer = character();
@@ -85,7 +85,7 @@ test("loadouts place items on the right-handed sockets by data", () => {
 
 test("data that names a missing socket, item or place is refused at load", () => {
   const { items: loaded } = items();
-  const data = RANGER_BUNDLE.equipment;
+  const data = HERO_BUNDLE.equipment;
   expect(() =>
     createEquipment({ data, items: loaded, sockets: { sockets: sockets.sockets.slice(1) } }),
   ).toThrow(/no socket hand_r.weapon/);

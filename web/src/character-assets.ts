@@ -1,4 +1,4 @@
-// Character asset loading (#55): the released Ranger bundle is read from the unpacked
+// Character asset loading (#55): the hero prepared at setup is read from the unpacked
 // static files through 3d-lab's bundle loader, once per page. Loading reports byte
 // progress; a failure clears the attempt so a retry starts again. The loaded asset is
 // shared by every character instance in every session and is never rebuilt.

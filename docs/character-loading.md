@@ -1,8 +1,17 @@
-# Ranger loading
+# Character loading
 
-Setup acquires the rolling `humanoid-ranger-male` producer index, the default Ranger,
+Setup acquires the rolling `humanoid-body-male` producer index, the default generic body,
 its shared clips, sword, shield, referenced textures and JSON attachments. It serves
 these selected per-entry files locally; the browser never downloads a release tar.
+
+The body comes in underwear. `clothing` in `character-bundles.js` names what the hero wears
+from asset-tooling's `humanoid-clothing` garment library: seven Ranger pieces, and a texture
+and palette colour for each material zone. Setup downloads the library's tar and
+`scripts/dress-character.ts` joins body and garments into one glTF once: garments bind to
+the body's joints by name, covered body regions are not drawn, and the garments' morph
+targets are left out. The runtime loads the result like any other entry. A newer body or
+library release, a changed outfit or a missing file makes him again.
+
 The sword and shield come from the rolling `humanoid-equipment` release (asset-tooling
 #517), which `equipment.index` and `equipment.ref` name: they download beside the
 character, and a newer upload of either release refreshes the local copy.
@@ -17,6 +26,9 @@ mounted while hidden on character selection, so KTX2 capability detection uses t
 same renderer that draws the world. Hidden canvases do not render frames.
 
 ## Observed production-build comparison (2026-10-23)
+
+Measured with the former `humanoid-ranger-male` figure, which came ready dressed; not
+repeated since.
 
 Three paired cold Chromium 156.0.8078.4 contexts, SwiftShader, 1280×800, 40 ms network
 latency and 1,250,000 bytes/s download. Both are Vite production previews without HTTP
