@@ -6035,7 +6035,7 @@ impl ArpgGame {
                                         let (dx, dz) = xz_delta(monster.position, at);
                                         let length = dx.hypot(dz);
                                         (length > 0.0)
-                                            .then(|| [(dx / length) as f32, (dz / length) as f32])
+                                            .then_some([(dx / length) as f32, (dz / length) as f32])
                                     })
                                     .unwrap_or([0.0, 0.0]),
                                 strike_tick: self.tick,
