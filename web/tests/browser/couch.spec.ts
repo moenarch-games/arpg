@@ -4,6 +4,13 @@ test("two local players split, pause, rejoin and restart a shared dungeon", asyn
   page,
   appUrl,
 }, info) => {
+  // Software rendering can slow the host's fixed-tick timer considerably in
+  // split screen. Advance game time explicitly so the heroes always travel
+  // the same distance, regardless of how long a click or screenshot takes.
+  const epoch = Date.UTC(2026, 0, 1);
+  await page.clock.install({ time: epoch });
+  await page.clock.pauseAt(epoch + 1000);
+  await page.setViewportSize({ width: 864, height: 540 });
   await page.goto(appUrl + "?seed=42");
   await expect(page.getByRole("button", { name: "Enter World", exact: true })).toBeEnabled({
     timeout: 30000,
@@ -15,6 +22,7 @@ test("two local players split, pause, rejoin and restart a shared dungeon", asyn
   await expect(views).toHaveCount(1);
   await start.click();
   await page.keyboard.press("o");
+  await page.clock.runFor(64);
   await expect(
     page.getByRole("region", { name: "Player 2" }).getByText("Bow", { exact: true }),
   ).toBeVisible();
@@ -24,17 +32,21 @@ test("two local players split, pause, rejoin and restart a shared dungeon", asyn
   await page.screenshot({ path: info.outputPath("together.png") });
   await page.keyboard.down("a");
   await page.keyboard.down("ArrowRight");
+  await page.clock.runFor(1000);
   await expect(views).toHaveCount(2);
   await page.getByRole("button", { name: "Pause", exact: true }).click();
   await page.keyboard.up("a");
   await page.keyboard.up("ArrowRight");
+  await page.clock.runFor(100);
   await page.getByRole("button", { name: "Resume", exact: true }).click();
   await page.screenshot({ path: info.outputPath("apart.png") });
   await page.keyboard.down("d");
   await page.keyboard.down("ArrowLeft");
+  await page.clock.runFor(700);
   await expect(views).toHaveCount(1);
   await page.keyboard.up("d");
   await page.keyboard.up("ArrowLeft");
+  await page.clock.resume();
   await page.getByRole("link", { name: "Solo" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Cancel" }).click();
