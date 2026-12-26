@@ -451,7 +451,7 @@ const INTERACTION_VERBS = {
   exit: "interaction.takeExit",
 };
 
-function interactionPromptText(interaction, key) {
+export function interactionPromptText(interaction, key) {
   if (interaction?.kind === "available") {
     const what = t(INTERACTION_VERBS[interaction.target.kind] ?? "interaction.pickUpGold");
     return key ? t("interaction.prompt", { key, what }) : t("interaction.unbound", { what });

@@ -273,6 +273,9 @@ export function createGameClientRuntime(options: GameClientRuntimeOptions) {
     for (const listener of listeners) listener();
   };
 
+  // A second local command stream exists only for a fresh couch run. Never grant a
+  // second seat on a saved, hosted, training or remote session.
+  let couchSequence: number | null = null;
   const disposed = () => state.lifecycle === "disposed";
   const status = (message: string) => {
     if (!disposed()) options.onStatus(message);
@@ -351,6 +354,7 @@ export function createGameClientRuntime(options: GameClientRuntimeOptions) {
     game?.free?.();
     game = null;
     sequence = 0;
+    couchSequence = null;
     trainingCarry = 0;
     movement = idleMovement();
     guardSources.clear();
@@ -578,6 +582,47 @@ export function createGameClientRuntime(options: GameClientRuntimeOptions) {
 
     // Loads the gameplay core, or retries after a failure. Resolves once the attempt settled.
     load: loadCore,
+
+    startCouch(seed = options.freshRunSeed()) {
+      if (disposed()) {
+        return;
+      }
+      const activate = () => {
+        const next = newAuthority(seed);
+        try {
+          next.addPlayer(2);
+        } catch (error) {
+          next.free?.();
+          throw error;
+        }
+        installLocalAuthority(next, { playerId: 1 });
+        couchSequence = 0;
+      };
+      if (state.core === "ready") {
+        activate();
+      } else {
+        deferUntilCoreReady({ mode: "local", playerId: 1 }, activate);
+      }
+    },
+
+    dispatchCouch(player: 1 | 2, command: Record<string, unknown>) {
+      if (couchSequence === null || state.lifecycle !== "running" || !game || menuPaused) {
+        return false;
+      }
+      if (player === 1) {
+        return dispatch(command);
+      }
+      if (player !== 2) {
+        return false;
+      }
+      try {
+        game.applyCommand(2, ++couchSequence, encodeCommand(command));
+        return true;
+      } catch (error) {
+        status(String(error));
+        return false;
+      }
+    },
 
     startLocal({
       seed,
@@ -984,7 +1029,7 @@ export function createGameClientRuntime(options: GameClientRuntimeOptions) {
 
     // Captures the current local authority for saving; null outside local play.
     captureSaveState() {
-      if (state.mode !== "local" || !game || !state.playerId) return null;
+      if (couchSequence !== null || state.mode !== "local" || !game || !state.playerId) return null;
       return { saveStateJson: game.saveStateJson(), playerId: state.playerId };
     },
   };

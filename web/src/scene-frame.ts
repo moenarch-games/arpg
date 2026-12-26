@@ -154,13 +154,14 @@ export function buildFrame(
   effects = FULL_EFFECTS,
   // The follow camera's drawn pose (follow-camera.js); centred on the focus when omitted.
   pose = cameraPose(focusPoint(snapshot, focusPlayerId)),
+  partyColors?: Readonly<Record<number, string>>,
 ) {
   const { palette } = effects;
   const scale = snapshot.worldUnitsPerMeter;
   const focus =
     snapshot.players.find((player) => player.id === focusPlayerId) ?? snapshot.players[0];
   const readablePoints = [
-    ...(focus ? [focus] : []),
+    ...(partyColors ? snapshot.players : [focus].filter(Boolean)),
     ...snapshot.monsters.filter(
       (monster) =>
         monster.alive && (monster.action?.phase === "windup" || monster.action?.phase === "active"),
@@ -269,6 +270,7 @@ export function buildFrame(
             ? palette.playerGuardBroken
             : (guardColor ??
               actionColor ??
+              partyColors?.[player.id] ??
               (player.id === focusPlayerId ? focusPlayerAccent : palette.playerPeer));
       const bow =
         player.weapon === "bow"

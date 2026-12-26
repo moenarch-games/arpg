@@ -1,0 +1,95 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #111413;
+  color: #fff4da;
+  font: 600 16px system-ui;
+  user-select: none;
+  -webkit-user-select: none;
+  overscroll-behavior: none;
+}
+#root {
+  --seat: #6de3d5;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  height: 100dvh;
+  padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right))
+    max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  gap: 12px;
+  touch-action: none;
+}
+#root[data-player="2"] {
+  --seat: #ffbf73;
+}
+h1 {
+  color: var(--seat);
+  font-size: 1.1rem;
+  text-align: center;
+  margin: 0;
+}
+.pad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr) 0.32fr repeat(2, 1.3fr);
+  grid-template-rows: repeat(4, 1fr);
+  gap: 8px;
+  align-content: center;
+}
+.pad button {
+  border: 1px solid #ffffff30;
+  background: #2c302e;
+  color: inherit;
+  font: inherit;
+  min-width: 0;
+  border-radius: 14px;
+  touch-action: none;
+  padding: 2px;
+  border-bottom: 3px solid var(--seat);
+}
+.pad button:nth-child(-n + 8) {
+  font-size: clamp(28px, 9vmin, 48px);
+  grid-row: 1;
+  transform: translateY(50%);
+}
+.pad button:nth-child(4),
+.pad button:nth-child(5) {
+  grid-row: 2;
+}
+.pad button:nth-child(5) {
+  grid-column: 3;
+}
+.pad button:nth-child(n + 6):nth-child(-n + 8) {
+  grid-row: 3;
+}
+.pad button:nth-child(n + 9):nth-child(odd) {
+  grid-column: 5;
+}
+.pad button:nth-child(n + 9):nth-child(even) {
+  grid-column: 6;
+}
+.pad button:nth-child(9) {
+  color: var(--seat);
+  font-weight: 800;
+  font-size: 1.24rem;
+}
+.pad button.held {
+  background: var(--seat);
+  color: #111413;
+}
+@media (orientation: portrait) {
+  .pad {
+    grid-template-columns: repeat(4, 1fr);
+    grid-template-rows: repeat(3, 1fr) 0.18fr repeat(2, 1fr);
+  }
+  .pad button:nth-child(-n + 8) {
+    transform: translateX(50%);
+  }
+  .pad button:nth-child(n + 9):nth-child(n) {
+    grid-column: auto;
+    grid-row: 5;
+  }
+  .pad button:nth-child(n + 13):nth-child(n) {
+    grid-row: 6;
+  }
+}

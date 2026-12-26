@@ -27,6 +27,26 @@ The browser slice currently proves:
 
 This is deliberately not yet a content-complete ARPG. The slice exists to prove the foundations before inventory, loot, skills, richer AI, assets, character persistence, or larger levels are built on top.
 
+## Couch co-op in the browser
+
+Choose **Couch co-op** on the character screen or open `/arpg/?couch=1`. Each player can use the keyboard or select **Pair phone** under their hero and scan that QR code. Once both are ready, choose **Start together**. Keyboard play works without a pairing service.
+
+| Action | Player 1 · teal | Player 2 · amber |
+| --- | --- | --- |
+| Move | WASD | Arrow keys |
+| Attack / Heavy | R / Q | J / H |
+| Guard / Jump | F / Space | K / L |
+| Use / Target | E / T | U / I |
+| Weapon / Unlock | X / G | O / P |
+
+Hold Guard to block. With the bow equipped, tap Attack to draw and again to fire. **Use** interacts with the world or returns a fallen hero to the checkpoint. Clear the rooms together and take the exit at the entrance. The two heroes share one Rust/Wasm dungeon, including monsters, drops and the exit. Their health, gold and weapons are tracked separately. The camera splits at 7 metres and rejoins at 4 metres. Portrait screens stack the two views.
+
+Pairing gives that player exclusive control from the phone. The game pauses if a controller disconnects or the host loses focus. Reconnect with a new QR code or resume on the keyboard. **Restart dungeon** keeps the phones paired and reuses the seed. Couch runs are temporary and separate from solo saves, training and online play.
+
+For two phones on a trusted LAN, open the game on the host using an address reachable from the phones. An HTTP development host expects the setup service on the same host at port 8787 with the game origin allowed. HTTPS uses `https://moenarch.com`. Each QR code opens a lightweight controller that sends button states directly to the host over WebRTC. Keep the codes within your group.
+
+The [control table](web/src/couch/party.ts) feeds the phone layout, keyboard bindings and key guide. Extend the table and the shared command mapping together, keeping the controller within its 16-button limit. The [browser checks](web/tests/browser/couch.spec.ts) exercise both keyboard and touch input with real peer data channels and local signaling fixtures. Run them after setup with `heavy --gpu bun run test:browser couch.spec.ts --workers=1` from `web` on a machine using the shared GPU lock.
+
 ## Capability status
 
 See the [Decision Atlas](docs/decisions/atlas.md) for the permanent owner-approved product tree and narrowly scoped implementation-evidence checkboxes; this capability table is a technical inventory and does not establish the complete user-visible crypt experience.

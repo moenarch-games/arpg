@@ -232,3 +232,13 @@ test("the HUD names the most urgent telegraph aimed at the focused player", () =
   frame.monsters[1].action.delivery = "projectile";
   expect(incomingThreatText(incomingThreat(frame, 1))).toBe("Incoming shot · wind-up");
 });
+
+test("each hero keeps the same marker in either player's view", () => {
+  const group = { ...snapshot(), players: [player(1), player(2)] };
+  const colors = { 1: "#56eedd", 2: "#ddeeff" };
+  for (const id of [1, 2]) {
+    const frame = buildFrame(group, id, 640, 480, undefined, FULL_EFFECTS, undefined, colors);
+    expect(node(frame, "player-1").color).toBe(colors[1]);
+    expect(node(frame, "player-2").color).toBe(colors[2]);
+  }
+});
