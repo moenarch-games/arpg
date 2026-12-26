@@ -994,3 +994,38 @@ test("workbench operations reach only the local training authority", () => {
   expect(runtime.trainingTuning()).toBeNull();
   expect(runtime.trainingWorkbenchRoom()).toBeNull();
 });
+
+test("couch heroes share a paused world with independent sequences and no solo save", () => {
+  const { runtime, games, timers, tick, snapshots } = harness();
+  runtime.setMenuPaused(true);
+  runtime.startCouch(42);
+  expect(games[0].players).toEqual([1, 2]);
+  expect(snapshots.getSnapshot().players.map((p) => p.id)).toEqual([1, 2]);
+  expect(runtime.captureSaveState()).toBeNull();
+  const attack = { type: "primaryAttack" };
+  expect(runtime.dispatchCouch(1, attack)).toBe(false);
+  expect(runtime.dispatchCouch(2, attack)).toBe(false);
+  tick(3);
+  expect(games[0].tick).toBe(0);
+  runtime.setMenuPaused(false);
+  runtime.dispatchCouch(2, attack);
+  runtime.dispatchCouch(1, attack);
+  runtime.dispatchCouch(2, attack);
+  expect(games[0].commands).toEqual([
+    { playerId: 2, sequence: 1, payload: attack },
+    { playerId: 1, sequence: 1, payload: attack },
+    { playerId: 2, sequence: 2, payload: attack },
+  ]);
+  tick(2);
+  expect(snapshots.getSnapshot().tick).toBe(2);
+  runtime.startCouch(42);
+  expect(games[0].freed).toBe(true);
+  expect(timers.size).toBe(1);
+  runtime.dispatchCouch(2, attack);
+  expect(games[1].commands).toEqual([{ playerId: 2, sequence: 1, payload: attack }]);
+  runtime.startLocal();
+  expect(runtime.dispatchCouch(2, attack)).toBe(false);
+  expect(runtime.dispatchCouch(1, attack)).toBe(false);
+  expect(games[2].commands).toEqual([]);
+  expect(runtime.captureSaveState()).not.toBeNull();
+});

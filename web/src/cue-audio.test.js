@@ -242,3 +242,11 @@ describe("cue audio stream", () => {
     expect(audio.triggered()).toEqual([]);
   });
 });
+
+test("a shared mix hears local feedback for either couch hero", () => {
+  for (const id of [1, 2]) {
+    expect(soundKind({ kind: "hit", target: { kind: "player", id } }, [1, 2])).toBe("combat.hurt");
+    expect(soundKind({ kind: "refused", playerId: id }, [1, 2])).toBe("world.refused");
+  }
+  expect(soundKind({ kind: "refused", playerId: 3 }, [1, 2])).toBeNull();
+});

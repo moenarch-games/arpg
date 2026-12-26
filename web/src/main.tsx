@@ -76,7 +76,7 @@ import { DedicatedGameSession } from "./dedicated-session.js";
 import { DemoLobbySession } from "./vendor/multiplayer-setup-service/demo-session.ts";
 import { sampleVirtualStick } from "./virtual-stick.js";
 import { aimFromPointer, movementFromAim } from "./aim-input.js";
-import { createFollowCamera, createPinchZoom, focusPoint } from "./follow-camera.js";
+import { cameraPose, createFollowCamera, createPinchZoom, focusPoint } from "./follow-camera.js";
 import {
   CHARACTER_PRESETS,
   loadSelectedCharacterId,
@@ -115,6 +115,8 @@ import {
   setMessages,
   t,
 } from "./messages.ts";
+import { partyCenter, seats } from "./couch/party.ts";
+import { CouchGame } from "./couch/CouchGame.tsx";
 import "./styles.css";
 
 // English is the only shipped locale. Development builds (and so the browser tests) can
@@ -308,6 +310,7 @@ function focusedInputOwner(element) {
 }
 
 function GameCanvas({
+  party = undefined as ReturnType<typeof import("./couch/party.ts").createPartyView> | undefined,
   snapshots,
   playerId,
   accent,
@@ -345,7 +348,11 @@ function GameCanvas({
       snapshots,
       camera: {
         update: (snapshot, id, time, smoothing) =>
-          camera.follow(focusPoint(snapshot, id), time, smoothing),
+          camera.follow(
+            party ? party.target(snapshot, id) : focusPoint(snapshot, id),
+            time,
+            smoothing,
+          ),
         pose: () => camera.pose(),
         subscribe: (listener) => camera.subscribe(listener),
       },
@@ -354,7 +361,8 @@ function GameCanvas({
         characterRenderer = renderer;
         return renderer;
       },
-      buildFrame,
+      buildFrame: (snapshot, id, width, height, accent, effects, pose) =>
+        buildFrame(snapshot, id, width, height, accent, effects, pose, party?.colors),
       observeResize: (canvas, onResize) => {
         const observer = new ResizeObserver(() => onResize());
         observer.observe(canvas);
@@ -379,7 +387,7 @@ function GameCanvas({
       presenter.dispose();
       characterRenderer = null;
     };
-  }, [snapshots, camera, cues]);
+  }, [snapshots, camera, cues, party]);
 
   useEffect(() => {
     viewRef.current = {
@@ -409,25 +417,7 @@ function GameCanvas({
   );
 }
 
-function App() {
-  const settingsTriggerRef = useRef(null);
-  const touchStickRef = useRef(null);
-  const touchKnobRef = useRef(null);
-  const touchPointerIdRef = useRef(null);
-  const mousePointerIdRef = useRef(null);
-  // Synchronous epoch invalidation protects gestures across a pending
-  // weapon switch/session change, even before a new game snapshot arrives.
-  const touchGestureEpochRef = useRef(0);
-  const saveFileInputRef = useRef(null);
-  const [initialRequest] = useState(() => {
-    const training = readTrainingRequest(location.search);
-    return {
-      training,
-      seed: requestedRunSeed() ?? (training.requested ? training.seed : freshRunSeed()),
-    };
-  });
-  const initialTrainingRef = useRef(initialRequest.training);
-  const initialRunSeedRef = useRef(initialRequest.seed);
+function useClient() {
   const [snapshotStore] = useState(createSnapshotStore);
   // Presentation cues see every published snapshot, not only drawn ones (#67).
   const [presentationCues] = useState(createPresentationCues);
@@ -456,6 +446,73 @@ function App() {
     }),
   );
   const client = useSyncExternalStore(runtime.subscribe, runtime.getState);
+  return { snapshotStore, presentationCues, runtime, client, status, setStatus };
+}
+
+function useCombatSound(presentationCues, playerId, audioSettings, camera) {
+  const settings = useRef(audioSettings);
+  // Combat sound from the same cues (#67, 67c). It never blocks the game: until the sound
+  // bundle loads, and when Web Audio is missing or blocked, the game is simply silent.
+  const playerIdRef = useRef(playerId);
+  useLayoutEffect(() => {
+    playerIdRef.current = playerId;
+  }, [playerId]);
+  const soundRef = useRef(null);
+  const [soundAvailable, setSoundAvailable] = useState(true);
+  useEffect(() => {
+    let disposed = false;
+    let attached = null;
+    let frame = 0;
+    pageSound().then((audio) => {
+      if (disposed) return;
+      soundRef.current = audio;
+      audio.applySettings(settings.current);
+      setSoundAvailable(audio.state() !== "unavailable");
+      attached = attachCueAudio({
+        cues: presentationCues,
+        audio,
+        getPlayerId: () => playerIdRef.current,
+      });
+      const step = () => {
+        attached.frame(camera.pose());
+        frame = requestAnimationFrame(step);
+      };
+      frame = requestAnimationFrame(step);
+    });
+    return () => {
+      disposed = true;
+      cancelAnimationFrame(frame);
+      attached?.dispose();
+      soundRef.current = null;
+    };
+  }, [presentationCues, camera]);
+  useEffect(() => {
+    settings.current = audioSettings;
+    soundRef.current?.applySettings(audioSettings);
+  }, [audioSettings]);
+  return soundAvailable;
+}
+
+function App() {
+  const settingsTriggerRef = useRef(null);
+  const touchStickRef = useRef(null);
+  const touchKnobRef = useRef(null);
+  const touchPointerIdRef = useRef(null);
+  const mousePointerIdRef = useRef(null);
+  // Synchronous epoch invalidation protects gestures across a pending
+  // weapon switch/session change, even before a new game snapshot arrives.
+  const touchGestureEpochRef = useRef(0);
+  const saveFileInputRef = useRef(null);
+  const [initialRequest] = useState(() => {
+    const training = readTrainingRequest(location.search);
+    return {
+      training,
+      seed: requestedRunSeed() ?? (training.requested ? training.seed : freshRunSeed()),
+    };
+  });
+  const initialTrainingRef = useRef(initialRequest.training);
+  const initialRunSeedRef = useRef(initialRequest.seed);
+  const { snapshotStore, presentationCues, runtime, client, status, setStatus } = useClient();
   const { mode, playerId, lobbyCode } = client;
   const ready = client.core === "ready";
   const coreFailed = client.core === "failed";
@@ -527,44 +584,12 @@ function App() {
   useLayoutEffect(() => {
     applyDocumentPresentation(document.documentElement, presentationEffects);
   }, [presentationEffects]);
-  // Combat sound from the same cues (#67, 67c). It never blocks the game: until the sound
-  // bundle loads, and when Web Audio is missing or blocked, the game is simply silent.
-  const playerIdRef = useRef(playerId);
-  useLayoutEffect(() => {
-    playerIdRef.current = playerId;
-  }, [playerId]);
-  const soundRef = useRef(null);
-  const [soundAvailable, setSoundAvailable] = useState(true);
-  useEffect(() => {
-    let disposed = false;
-    let attached = null;
-    let frame = 0;
-    pageSound().then((audio) => {
-      if (disposed) return;
-      soundRef.current = audio;
-      audio.applySettings(presentationRef.current.audio);
-      setSoundAvailable(audio.state() !== "unavailable");
-      attached = attachCueAudio({
-        cues: presentationCues,
-        audio,
-        getPlayerId: () => playerIdRef.current,
-      });
-      const step = () => {
-        attached.frame(followCamera.pose());
-        frame = requestAnimationFrame(step);
-      };
-      frame = requestAnimationFrame(step);
-    });
-    return () => {
-      disposed = true;
-      cancelAnimationFrame(frame);
-      attached?.dispose();
-      soundRef.current = null;
-    };
-  }, [presentationCues]);
-  useEffect(() => {
-    soundRef.current?.applySettings(presentation.audio);
-  }, [presentation.audio]);
+  const soundAvailable = useCombatSound(
+    presentationCues,
+    playerId,
+    presentation.audio,
+    followCamera,
+  );
   const [mouseAim, setMouseAim] = useState(() => loadMouseAim());
   const [setupUrl, setSetupUrl] = useState(() =>
     readStoredValue(SETUP_URL_KEY, "http://127.0.0.1:8787"),
@@ -940,7 +965,7 @@ function App() {
       // StrictMode remount can start again.
       runtime.stop();
     };
-  }, [runtime, initialRequest]);
+  }, [runtime, initialRequest, setStatus]);
 
   // Retries a failed core load. In the world (the training route) that restarts the
   // requested arena, which waits for the new attempt.
@@ -1344,6 +1369,16 @@ function App() {
               </button>
             )}
             <div className="character-select-save-actions">
+              <button
+                type="button"
+                onClick={() => {
+                  const url = new URL(location.href);
+                  url.searchParams.set("couch", "1");
+                  location.assign(url);
+                }}
+              >
+                {t("couch.title")}
+              </button>
               <button
                 type="button"
                 onClick={loadSavedGame}
@@ -1929,10 +1964,42 @@ function App() {
   );
 }
 
+function CouchRoute() {
+  const { snapshotStore, presentationCues, runtime, client, status } = useClient();
+  const [seed] = useState(() => requestedRunSeed() ?? freshRunSeed());
+  const [display] = useState(loadPresentation);
+  const [cameras] = useState(() => seats.map(() => createFollowCamera()));
+  // One shared sound mix, centred on the party even while the screen is split.
+  const listener = useMemo(
+    () => ({
+      pose() {
+        const snapshot = snapshotStore.getSnapshot();
+        if (!snapshot) return cameras[0].pose();
+        return cameraPose(partyCenter(snapshot));
+      },
+    }),
+    [cameras, snapshotStore],
+  );
+  useCombatSound(presentationCues, seats, display.audio, listener);
+  return (
+    <CouchGame
+      snapshots={snapshotStore}
+      cues={presentationCues}
+      runtime={runtime}
+      client={client}
+      status={status}
+      Canvas={GameCanvas}
+      seed={seed}
+      display={display}
+      cameras={cameras}
+    />
+  );
+}
+
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing #root");
 createRoot(root).render(
   <StrictMode>
-    <App />
+    {new URLSearchParams(location.search).has("couch") ? <CouchRoute /> : <App />}
   </StrictMode>,
 );

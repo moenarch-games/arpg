@@ -40,13 +40,15 @@ export function audioEntity(party) {
 const ENCOUNTER_SOUNDS = { active: "encounter.start", cleared: "encounter.clear" };
 const BOW_ARROW = "bow.arrow";
 
-const isPlayer = (party, playerId) => party?.kind === "player" && party.id === playerId;
+const isLocal = (id, playerId) =>
+  Array.isArray(playerId) ? playerId.includes(id) : id === playerId;
+const isPlayer = (party, playerId) => party?.kind === "player" && isLocal(party.id, playerId);
 
 // The manifest cue kind for `cue` as heard by `playerId`, or null for a silent cue. Cues
 // about the local player alone (hurt, defeat, counter available, refused) are only heard by
 // that player; world sounds are heard from wherever they happen.
 export function soundKind(cue, playerId) {
-  const mine = isPlayer(cue.source, playerId) || cue.playerId === playerId;
+  const mine = isPlayer(cue.source, playerId) || isLocal(cue.playerId, playerId);
   switch (cue.kind) {
     case "swing":
       return "combat.swing";
