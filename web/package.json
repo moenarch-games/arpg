@@ -20,6 +20,7 @@
   },
   "dependencies": {
     "@moritzbrantner/game-audio": "github:moritzbrantner/game-audio#396afc6b92aed549e2dd0841ec9d499d29de133d",
+    "@moritzbrantner/phone-controller": "github:moritzbrantner/phone-controller#81abe4770c2917001258283803d91ebbdc63fb17",
     "@moritzbrantner/three-d-renderer": "github:moritzbrantner/3d-lab#8fa2b4f3057d3479ee8166f34d83705e283012cd",
     "react": "19.3.1",
     "react-dom": "19.3.1",

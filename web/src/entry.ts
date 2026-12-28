@@ -4,7 +4,7 @@ if (pad === null) {
   await import("./main.tsx");
 } else {
   const { controllerEndpoint, playController } =
-    await import("./vendor/multiplayer-setup-service/phone-controller.ts");
+    await import("@moritzbrantner/phone-controller/phone-controller");
   await import("./couch/phone.css");
   playController(document.getElementById("root")!, controllerEndpoint(), pad);
 }
