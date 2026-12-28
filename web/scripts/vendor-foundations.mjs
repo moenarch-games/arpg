@@ -7,21 +7,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const INPUT_REV = "b3b7204faa47d3b0af56eebc55cdfd4ced127ddc";
 const SETUP_REV = "cc5c20fabdac0fc9da4329a5be04d0f4e8eae383";
 
-// The phone transport is independent of the existing online lobby client.
-const CONTROLLER_REV = "8fbe264c19163e2e2aad891a97f3d39ed5dc0914";
 export const FOUNDATION_FILES = [
-  ...[
-    ["phone-controller", "0789ac63c64b83569cdd1b0c1d9b3d1fc22ca711"],
-    ["session", "8c05f64e2e48733712d847c9ba6ec5571aeae164"],
-    ["session-setup", "3037deb45e1e337d26627ed5423b3e097c15ae32"],
-    ["qr-code", "8baac471261be20c52ddac102f1dd444fec2a011"],
-  ].map(([name, hash]) => [
-    "moritzbrantner/multiplayer-setup-service",
-    CONTROLLER_REV,
-    `web/${name}.ts`,
-    hash,
-    `src/vendor/multiplayer-setup-service/${name}.ts`,
-  ]),
   [
     "moritzbrantner/input-bindings",
     INPUT_REV,

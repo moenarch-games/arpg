@@ -12,7 +12,7 @@ import {
   controllerEndpoint,
   inviteQr,
   pairController,
-} from "../vendor/multiplayer-setup-service/phone-controller.ts";
+} from "@moritzbrantner/phone-controller/phone-controller";
 import type { createFollowCamera } from "../follow-camera.js";
 import type { GameClientRuntime, ClientState } from "../game-client-runtime.ts";
 import { t } from "../messages.ts";
