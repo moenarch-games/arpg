@@ -40,7 +40,11 @@ export function dimRoom() {
   return texture;
 }
 
-export function readCryptKit(root: THREE.Object3D, surroundings: THREE.Texture): CryptKit {
+/** `mirror` is given every material that light falls on. */
+export function readCryptKit(
+  root: THREE.Object3D,
+  mirror: (material: THREE.MeshStandardMaterial) => void,
+): CryptKit {
   root.updateMatrixWorld(true);
   const kit = new Map<string, PiecePart[]>();
   const add = (name: string, mesh: THREE.Mesh) => {
@@ -48,10 +52,7 @@ export function readCryptKit(root: THREE.Object3D, surroundings: THREE.Texture):
     if (material.name.endsWith(".glow")) {
       material.emissive.copy(material.color);
       material.emissiveIntensity = 1.6;
-    } else {
-      material.envMap = surroundings;
-      material.envMapIntensity = 0.55;
-    }
+    } else mirror(material);
     if (!kit.has(name)) kit.set(name, []);
     kit.get(name)!.push({
       geometry: mesh.geometry,

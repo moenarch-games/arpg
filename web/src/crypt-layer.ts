@@ -17,6 +17,7 @@ import { ARROW_HEIGHT } from "./scene-frame.ts";
 
 const FIRES = 4;
 const FIRE_REACH = 15;
+const LANTERN = 26;
 const FIRE_COLOUR = 0xffa552;
 const SINK_SECONDS = 0.22;
 const GATE_SECONDS = 0.4;
@@ -139,7 +140,7 @@ function createFirelight() {
     return { light, flame: null as Flame | null, level: 0 };
   });
   // The heroes carry a little light of their own, so that a fight in a dark corner still reads.
-  const lantern = new THREE.PointLight(0xffe2c2, 26, 12, 1.7);
+  const lantern = new THREE.PointLight(0xffe2c2, LANTERN, 12, 1.7);
   root.add(lantern);
   return {
     root,
@@ -149,7 +150,11 @@ function createFirelight() {
       seconds: number,
       dt: number,
       steady: boolean,
+      lean: boolean,
     ) {
+      for (const { light } of lights) light.visible = !lean;
+      // Then the lantern has to do more.
+      lantern.intensity = lean ? 40 : LANTERN;
       lantern.position.set(target[0]! + 1.2, 3.1, target[2]! + 1.2);
       const near = flames
         .filter(({ flame, share }) => flame.light > 0 && share > 0.5)
@@ -203,6 +208,8 @@ const approach = (from: number, to: number, step: number) =>
 export function createCryptLayer(options: {
   getKit: () => CryptKit | null;
   tickHz: number;
+  /** Without real firelight: the flames only burn. */
+  lean?: () => boolean;
   /** Whether every hero must stay in sight in this view (a shared screen). */
   everyPlayer?: boolean;
   debris?: BoneDebris;
@@ -264,7 +271,10 @@ export function createCryptLayer(options: {
 
   const sync = (snapshot: SnapshotLike, view: LayerView) => {
     const kit = options.getKit();
-    if (!kit) return { roots: [], changed: false };
+    if (!kit) {
+      if (laid) clear();
+      return { roots: [], changed: false };
+    }
     lay(kit, snapshot);
     const scale = snapshot.worldUnitsPerMeter;
     const seconds = view.time ?? 0;
@@ -296,6 +306,7 @@ export function createCryptLayer(options: {
       seconds,
       dt,
       view.gentle,
+      options.lean?.() ?? false,
     );
     flames!.burn(seconds);
     poison.seethe(seconds);

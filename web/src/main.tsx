@@ -21,6 +21,7 @@ import { HERO_BUNDLE } from "./character-bundles.js";
 import { createCharacterLayer } from "./character-layer.ts";
 import { combineLayers, createKitAssets } from "./kit-assets.ts";
 import { type CryptKit, dimRoom, HALLS_BUNDLE, readCryptKit } from "./crypt-kit.ts";
+import { createDetail, DETAIL, drawsInSoftware, rendererName } from "./detail.ts";
 import { createCryptLayer, cryptEnvironment } from "./crypt-layer.ts";
 import { createHeldBows, type SocketLike } from "./held-bow.ts";
 import { MONSTER_BUNDLE } from "./monster-bundles.js";
@@ -332,7 +333,26 @@ const kitDecoder = {
   renderer: textureCapabilities,
   transcoderPath: `${import.meta.env.BASE_URL}decoders/basis/`,
 };
+// How much of the crypt this machine draws; `?detail=full` insists on all of it.
+const requestedDetail = new URLSearchParams(location.search).get("detail");
+const detail = createDetail(
+  DETAIL.find((level) => level === requestedDetail) ??
+    (drawsInSoftware(rendererName()) ? "plain" : "full"),
+);
 const surroundings = dimRoom();
+// What mirrors the room, so that it can stop when the machine is slow.
+const mirrors = new Set<{ envMap: unknown; needsUpdate: boolean }>();
+const mirror = (material, intensity) => {
+  mirrors.add(material);
+  material.envMap = detail.get() === "full" ? surroundings : null;
+  material.envMapIntensity = intensity;
+};
+detail.subscribe(() => {
+  for (const material of mirrors) {
+    material.envMap = null;
+    material.needsUpdate = true;
+  }
+});
 const sameSkeleton = (a, b) =>
   a.bones.length === b.bones.length &&
   a.bones.every((bone, index) => bone === b.bones[index]) &&
@@ -352,8 +372,7 @@ const inTheLight = (asset) => ({
         else skeletons.push(node.skeleton);
       }
       node.castShadow = node.receiveShadow = true;
-      node.material.envMap = surroundings;
-      node.material.envMapIntensity = 1;
+      mirror(node.material, 1);
       // The eyes of the dead shine by themselves.
       if (node.material.name.endsWith(".glow")) {
         node.material.emissive.copy(node.material.color);
@@ -385,15 +404,17 @@ const cryptAssets = createKitAssets<CryptKit>({
         await kitSource(HALLS_BUNDLE.release, HALLS_BUNDLE.key),
         kitDecoder,
       );
-      return readCryptKit(item.createInstance().root, surroundings);
+      return readCryptKit(item.createInstance().root, (material) => mirror(material, 0.55));
     },
   },
 });
-const cryptKit = () => cryptAssets.get("The crypt");
+const cryptKit = () => (detail.get() === "plain" ? null : cryptAssets.get("The crypt"));
 const loadKits = async () => {
+  if (detail.get() === "plain") return;
   await cryptAssets.load();
   await monsterAssets.load();
 };
+for (const assets of [cryptAssets, monsterAssets]) assets.subscribe(detail.settle);
 
 // The game world canvas. One frame presenter owns its renderer, projection and resize
 // observer for as long as the canvas is mounted; view changes reconfigure it in place.
@@ -427,7 +448,9 @@ function GameCanvas({
 }) {
   const canvasRef = useRef(null);
   const presenterRef = useRef(null);
-  const { shadows, pixelRatioLimit } = graphics;
+  const level = useSyncExternalStore(detail.subscribe, detail.get);
+  const shadows = graphics.shadows && level === "full";
+  const { pixelRatioLimit } = graphics;
   // The view the presenter is (or will be) created with; later changes apply in place.
   const viewRef = useRef({
     playerId,
@@ -485,7 +508,12 @@ function GameCanvas({
           getSockets: () => heroSockets,
           hero: heroes.root,
         }),
-        createCryptLayer({ getKit: cryptKit, tickHz: 60, everyPlayer: Boolean(party) }),
+        createCryptLayer({
+          getKit: cryptKit,
+          tickHz: 60,
+          lean: () => detail.get() === "lean",
+          everyPlayer: Boolean(party),
+        }),
         createMonsterLayer({
           figures: MONSTER_BUNDLE.figures,
           getAsset: monsterAssets.get,
@@ -502,6 +530,7 @@ function GameCanvas({
     const unsubscribe = [monsterAssets, cryptAssets].map((assets) =>
       assets.subscribe(() => presenter.configure({})),
     );
+    unsubscribe.push(detail.watch());
     return () => {
       for (const stop of unsubscribe) stop();
       presenterRef.current = null;

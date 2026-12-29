@@ -513,7 +513,7 @@ export function buildFrame(
                   }
                 : {
                     id: `monster-${monster.id}-telegraph-${index}`,
-                    geometry: { kind: "sphere", radius: 0.065 },
+                    geometry: { kind: "sphere", radius: 0.08 },
                     color: telegraphColor,
                     unlit: true,
                     transform: { translation: point },
