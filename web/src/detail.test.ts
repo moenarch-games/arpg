@@ -26,6 +26,15 @@ test("a slow machine steps down one level at a time and stays there", () => {
   expect([detail.get(), steps]).toEqual(["plain", 2]);
 });
 
+test("the player's shadow setting holds until the machine proves too slow for it", () => {
+  expect(createDetail("full").withoutShadows()).toBe(false);
+  expect(createDetail("plain").withoutShadows()).toBe(false);
+  expect(createDetail("lean").withoutShadows()).toBe(true);
+  const detail = createDetail();
+  run(detail, 80, 300);
+  expect([detail.get(), detail.withoutShadows()]).toEqual(["plain", true]);
+});
+
 test("pauses and models being unpacked do not count as slow frames", () => {
   const detail = createDetail();
   run(detail, 900, 300);

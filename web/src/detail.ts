@@ -33,6 +33,11 @@ export function createDetail(start: Detail = "full") {
   const listeners = new Set<() => void>();
   const judge = {
     get: () => detail,
+    /**
+     * Whether shadows are too much for it. The plain boxes of a machine that began with them cost
+     * little, so there the player's own setting holds.
+     */
+    withoutShadows: () => detail === "lean" || detail !== start,
     subscribe(listener: () => void) {
       listeners.add(listener);
       return () => listeners.delete(listener);

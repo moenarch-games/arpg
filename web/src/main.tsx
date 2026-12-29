@@ -448,8 +448,8 @@ function GameCanvas({
 }) {
   const canvasRef = useRef(null);
   const presenterRef = useRef(null);
-  const level = useSyncExternalStore(detail.subscribe, detail.get);
-  const shadows = graphics.shadows && level === "full";
+  const tooSlow = useSyncExternalStore(detail.subscribe, detail.withoutShadows);
+  const shadows = graphics.shadows && !tooSlow;
   const { pixelRatioLimit } = graphics;
   // The view the presenter is (or will be) created with; later changes apply in place.
   const viewRef = useRef({
