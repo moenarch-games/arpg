@@ -25,6 +25,33 @@ replacement retains the previous complete local release. The game canvas stays
 mounted while hidden on character selection, so KTX2 capability detection uses the
 same renderer that draws the world. Hidden canvases do not render frames.
 
+The release holds several hundred clips in one file. Setup keeps the ones `animation` in
+`character-bundles.js` names (`scripts/trim-clips.ts`, value for value), which takes the file
+from 5.0 MB to 0.4 MB.
+
+## The crypt and its monsters
+
+`bun run kits` (part of `bun run setup`) copies the entries the game draws from two rolling asset-tooling
+releases into `public/kits/`: `crypt-halls` (2.1 MB, every stone and thing of the dungeon) and `crypt-undead`
+(3.9 MB, five figures). They load after the hero, the room first, then one monster after another. The game never
+waits for them: until a model is there, or if it fails, its plain stand-in is drawn.
+
+| File | What it does |
+| --- | --- |
+| `monster-bundles.js` | which figure an arpg-core monster definition is, its gaits and where its blow lands in the clip |
+| `monster-layer.ts` | what a monster's state means to the character layer it shares with the heroes; its defeat |
+| `bone-debris.ts` | cuts a figure of bones by joint and lets the parts fly, settle and go; at most 120 |
+| `crypt-layout.ts` | lays walls, posts, floor, fires and litter from the snapshot's boxes, the same way every time |
+| `crypt-layer.ts` | draws them in instanced batches, cuts down walls that hide a fight, moves gates, chests and arrows, and gives the nearest four fires real light |
+| `detail.ts` | steps down for good when the page runs slower than about 24 frames a second: first no firelight, mirrors and shadows, then the plain boxes |
+
+A browser that draws WebGL in software starts with the plain crypt and does not download the kits; `?detail=full`,
+`lean` or `plain` picks a level by hand.
+
+Measured on 2026-12-29 on an RTX 3060 Ti in Chrome at 1440 × 900, processor and graphics card together per frame,
+median: a room with the hero and six monsters 4.3 ms before and 8.1 ms after; two heroes in split screen 9.0 ms
+before and 9.4 ms after. Both are inside the 16.7 ms of 60 frames a second.
+
 ## Observed production-build comparison (2026-10-23)
 
 Measured with the former `humanoid-ranger-male` figure, which came ready dressed; not

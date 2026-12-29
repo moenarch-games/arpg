@@ -173,6 +173,7 @@ test("the full palette is exactly the colours drawn today", () => {
       returning: "#5f5866",
       idle: "#73433d",
     },
+    monsterHealth: "#c23a2e",
     telegraphWindup: "#824239",
     telegraphActive: "#f06a4e",
   });

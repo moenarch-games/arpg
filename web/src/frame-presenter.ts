@@ -45,9 +45,19 @@ export interface SceneRendererLike<Frame> {
   dispose(): void;
 }
 
+// What a layer may need of the view it is drawn in.
+export interface LayerView {
+  playerId: number | null;
+  pose?: CameraPose;
+  // Reduced motion: things fall instead of flying and fires burn steadily.
+  gentle: boolean;
+  // The display clock in seconds.
+  time?: number;
+}
+
 // In-world humanoid characters (#55): synced to each drawn snapshot before the frame.
 export interface CharacterLayerLike<Snapshot> {
-  sync(snapshot: Snapshot): { roots: unknown[]; changed: boolean };
+  sync(snapshot: Snapshot, view: LayerView): { roots: unknown[]; changed: boolean };
   dispose(): void;
 }
 
@@ -189,7 +199,12 @@ export function createFramePresenter<
     );
     if (vfx) (frame as Frame & { effects?: unknown }).effects = vfx.effects;
     if (options.characters && renderer.renderImportedRoots) {
-      const { roots, changed } = options.characters.sync(snapshot);
+      const { roots, changed } = options.characters.sync(snapshot, {
+        playerId: view.playerId,
+        pose,
+        gentle: effects.reducedMotion,
+        time: (time ?? options.now?.() ?? performance.now()) / 1000,
+      });
       if (changed || !rootsSubmitted) renderer.renderImportedRoots({ camera: frame.camera, roots });
       rootsSubmitted = true;
     }

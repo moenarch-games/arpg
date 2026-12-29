@@ -19,6 +19,13 @@ import { createEquipment } from "./character-equipment.ts";
 import { createCharacterAssets } from "./character-assets.ts";
 import { HERO_BUNDLE } from "./character-bundles.js";
 import { createCharacterLayer } from "./character-layer.ts";
+import { combineLayers, createKitAssets } from "./kit-assets.ts";
+import { type CryptKit, dimRoom, HALLS_BUNDLE, readCryptKit } from "./crypt-kit.ts";
+import { createDetail, DETAIL, drawsInSoftware, rendererName } from "./detail.ts";
+import { createCryptLayer, cryptEnvironment } from "./crypt-layer.ts";
+import { createHeldBows, type SocketLike } from "./held-bow.ts";
+import { MONSTER_BUNDLE } from "./monster-bundles.js";
+import { createMonsterLayer } from "./monster-layer.ts";
 import { applyProfile, validateRegistry } from "@moritzbrantner/input-bindings";
 import { keyLabelForAction } from "./binding-labels.js";
 import { createSnapshotStore } from "./snapshot-store.js";
@@ -264,6 +271,8 @@ const textureCapabilities = {
     characterRenderer.configureTextureLoader(loader);
   },
 };
+// Where the hero's hands hold things, from his own bundle.
+let heroSockets: SocketLike[] | null = null;
 const characterAssets = createCharacterAssets({
   bundle: HERO_BUNDLE,
   baseUrl: `${import.meta.env.BASE_URL}characters/`,
@@ -290,13 +299,122 @@ const characterAssets = createCharacterAssets({
     );
     const sockets = await readBundleAttachment({ ...source, name: "humanoid-sockets" });
     const equipment = createEquipment({ data, items, sockets });
+    heroSockets = (sockets as { sockets: SocketLike[] }).sockets;
     return {
       clips: character.clips,
-      createInstance: character.createInstance,
+      createInstance: inTheLight(character).createInstance,
       equip: equipment.equip,
     };
   },
 });
+
+// The crypt's own models: they load once the hero is ready, one after another, and every canvas draws
+// them from the same copy. Until then the frame shows stand-ins.
+const kitFile = async (release, path) => {
+  const response = await fetch(`${import.meta.env.BASE_URL}kits/${release}/${path}`);
+  if (!response.ok) throw new Error(`Kit file ${path} is unavailable (${response.status})`);
+  return response;
+};
+const kitManifests = new Map();
+const kitSource = async (release, key) => {
+  if (!kitManifests.has(release))
+    kitManifests.set(
+      release,
+      kitFile(release, "manifest.json").then((response) => response.json()),
+    );
+  return {
+    manifest: await kitManifests.get(release),
+    key,
+    variant: "default",
+    readResource: async (path) => (await kitFile(release, path)).arrayBuffer(),
+  };
+};
+const kitDecoder = {
+  renderer: textureCapabilities,
+  transcoderPath: `${import.meta.env.BASE_URL}decoders/basis/`,
+};
+// How much of the crypt this machine draws; `?detail=full` insists on all of it.
+const requestedDetail = new URLSearchParams(location.search).get("detail");
+const detail = createDetail(
+  DETAIL.find((level) => level === requestedDetail) ??
+    (drawsInSoftware(rendererName()) ? "plain" : "full"),
+);
+const surroundings = dimRoom();
+// What mirrors the room, so that it can stop when the machine is slow.
+const mirrors = new Set<{ envMap: unknown; needsUpdate: boolean }>();
+const mirror = (material, intensity) => {
+  mirrors.add(material);
+  material.envMap = detail.get() === "full" ? surroundings : null;
+  material.envMapIntensity = intensity;
+};
+detail.subscribe(() => {
+  for (const material of mirrors) {
+    material.envMap = null;
+    material.needsUpdate = true;
+  }
+});
+const sameSkeleton = (a, b) =>
+  a.bones.length === b.bones.length &&
+  a.bones.every((bone, index) => bone === b.bones[index]) &&
+  a.boneInverses.every((inverse, index) => inverse.equals(b.boneInverses[index]));
+// Figures throw shadows and take them, and their iron mirrors the room.
+const inTheLight = (asset) => ({
+  ...asset,
+  createInstance(...options) {
+    const instance = asset.createInstance(...options);
+    const skeletons = [];
+    instance.root.traverse((node) => {
+      if (!node.isMesh) return;
+      // Every mesh of a figure comes with a skeleton of its own; equal ones are posed once.
+      if (node.isSkinnedMesh) {
+        const same = skeletons.find((known) => sameSkeleton(known, node.skeleton));
+        if (same) node.skeleton = same;
+        else skeletons.push(node.skeleton);
+      }
+      node.castShadow = node.receiveShadow = true;
+      mirror(node.material, 1);
+      // The eyes of the dead shine by themselves.
+      if (node.material.name.endsWith(".glow")) {
+        node.material.emissive.copy(node.material.color);
+        node.castShadow = false;
+      }
+    });
+    return instance;
+  },
+});
+const monsterAssets = createKitAssets({
+  pieces: Object.fromEntries(
+    Object.entries(MONSTER_BUNDLE.figures).map(([definition, { key }]) => [
+      definition,
+      async () =>
+        inTheLight(
+          await adaptImportedCharacterBundle(
+            await kitSource(MONSTER_BUNDLE.release, key),
+            kitDecoder,
+          ),
+        ),
+    ]),
+  ),
+});
+// The room first, then who is in it.
+const cryptAssets = createKitAssets<CryptKit>({
+  pieces: {
+    "The crypt": async () => {
+      const item = await adaptImportedItemBundle(
+        await kitSource(HALLS_BUNDLE.release, HALLS_BUNDLE.key),
+        kitDecoder,
+      );
+      return readCryptKit(item.createInstance().root, (material) => mirror(material, 0.55));
+    },
+  },
+});
+const cryptKit = () => (detail.get() === "plain" ? null : cryptAssets.get("The crypt"));
+const loadKits = async () => {
+  if (detail.get() === "plain") return;
+  await cryptAssets.load();
+  await monsterAssets.load();
+};
+for (const assets of [cryptAssets, monsterAssets]) assets.subscribe(detail.settle);
 
 // The game world canvas. One frame presenter owns its renderer, projection and resize
 // observer for as long as the canvas is mounted; view changes reconfigure it in place.
@@ -330,7 +448,9 @@ function GameCanvas({
 }) {
   const canvasRef = useRef(null);
   const presenterRef = useRef(null);
-  const { shadows, pixelRatioLimit } = graphics;
+  const tooSlow = useSyncExternalStore(detail.subscribe, detail.withoutShadows);
+  const shadows = graphics.shadows && !tooSlow;
+  const { pixelRatioLimit } = graphics;
   // The view the presenter is (or will be) created with; later changes apply in place.
   const viewRef = useRef({
     playerId,
@@ -343,6 +463,12 @@ function GameCanvas({
     // A new session starts with the camera on its player, not gliding from the last one.
     camera.recenter();
     const combatVfx = createCombatVfx({ atlases: combatAtlases });
+    const heroes = createCharacterLayer({
+      getAsset: characterAssets.get,
+      animation: HERO_BUNDLE.animation,
+      // Animation follows the simulation's fixed tick (arpg-core TICK_HZ).
+      tickHz: 60,
+    });
     const presenter = createFramePresenter({
       canvas: canvasRef.current,
       snapshots,
@@ -361,8 +487,13 @@ function GameCanvas({
         characterRenderer = renderer;
         return renderer;
       },
-      buildFrame: (snapshot, id, width, height, accent, effects, pose) =>
-        buildFrame(snapshot, id, width, height, accent, effects, pose, party?.colors),
+      buildFrame: (snapshot, id, width, height, accent, effects, pose) => ({
+        ...buildFrame(snapshot, id, width, height, accent, effects, pose, party?.colors, {
+          monster: (definition) => !monsterAssets.get(definition),
+          crypt: !cryptKit(),
+        }),
+        ...(cryptKit() ? { environment: cryptEnvironment(pose?.target ?? [0, 0, 0]) } : {}),
+      }),
       observeResize: (canvas, onResize) => {
         const observer = new ResizeObserver(() => onResize());
         observer.observe(canvas);
@@ -370,19 +501,38 @@ function GameCanvas({
       },
       requestFrame: (callback) => requestAnimationFrame(callback),
       cancelFrame: (handle) => cancelAnimationFrame(handle),
-      characters: createCharacterLayer({
-        getAsset: characterAssets.get,
-        animation: HERO_BUNDLE.animation,
-        // Animation follows the simulation's fixed tick (arpg-core TICK_HZ).
-        tickHz: 60,
-      }),
+      characters: combineLayers([
+        heroes,
+        createHeldBows({
+          getKit: cryptKit,
+          getSockets: () => heroSockets,
+          hero: heroes.root,
+        }),
+        createCryptLayer({
+          getKit: cryptKit,
+          tickHz: 60,
+          lean: () => detail.get() === "lean",
+          everyPlayer: Boolean(party),
+        }),
+        createMonsterLayer({
+          figures: MONSTER_BUNDLE.figures,
+          getAsset: monsterAssets.get,
+          tickHz: 60,
+        }),
+      ]),
       vfx: {
         frame: (input) => combatVfx.frame({ ...input, cues: cues.getCues() }),
       },
       view: viewRef.current,
     });
     presenterRef.current = presenter;
+    // A model that arrives while the game is paused still shows.
+    const unsubscribe = [monsterAssets, cryptAssets].map((assets) =>
+      assets.subscribe(() => presenter.configure({})),
+    );
+    unsubscribe.push(detail.watch());
     return () => {
+      for (const stop of unsubscribe) stop();
       presenterRef.current = null;
       presenter.dispose();
       characterRenderer = null;
@@ -431,7 +581,10 @@ function useClient() {
     createGameClientRuntime({
       snapshots: snapshotStore,
       // The game starts once both the Rust/Wasm core and the character assets are ready.
-      loadCore: () => Promise.all([initWasm(), characterAssets.load()]),
+      loadCore: async () => {
+        await Promise.all([initWasm(), characterAssets.load()]);
+        void loadKits();
+      },
       // Training sessions (including the default dungeon scenario) are scenario games,
       // which record their session for reproduction export; ordinary play does not.
       createGame: (seed, scenario) =>

@@ -179,6 +179,8 @@ export function createCharacterLayer(options: {
   getAsset: () => CharacterAssetLike | null;
   animation: CharacterAnimation;
   tickHz: number;
+  // Clip seconds a figure's standing starts at, so that a group is not in step.
+  startSeconds?: (id: number) => number;
 }) {
   const { animation, tickHz } = options;
   const animated = new Map<number, Animated>();
@@ -300,7 +302,7 @@ export function createCharacterLayer(options: {
             engaged,
           });
           const instance = asset.createInstance();
-          instance.seek(clip, 0);
+          instance.seek(clip, options.startSeconds?.(player.id) ?? 0);
           state = {
             instance,
             clip,
@@ -388,6 +390,8 @@ export function createCharacterLayer(options: {
 
   return {
     sync,
+    // The drawn figure of a player or monster, or undefined.
+    root: (id: number) => animated.get(id)?.instance.root,
     // Mapped clips the loaded asset does not have; those poses fall back (#56).
     missingClips: () => [...missing].sort(),
     dispose() {

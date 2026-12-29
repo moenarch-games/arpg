@@ -9,8 +9,8 @@
 //
 // `effects` comes from `resolvePresentationEffects` (presentation-effects.js). Every colour
 // for an action phase, reaction, guard look, monster behaviour and strike telegraph comes
-// from `effects.palette`; a staggered monster (and the cue drawn above it) is lifted by
-// `effects.staggerLift`. Nothing else in the frame (positions, camera, node ids, which nodes
+// from `effects.palette`; what stands over a staggered monster's head (its health and behaviour) is
+// lifted by `effects.staggerLift`. Nothing else in the frame (positions, camera, node ids, which nodes
 // exist) depends on `effects`, and the authoritative snapshot is never modified.
 import { expect, test } from "bun:test";
 import { buildFrame } from "./scene-frame.ts";
@@ -94,7 +94,9 @@ function looks(effects) {
     windupPlayer: node(frame, "player-3").color,
     hurtPlayer: node(frame, "player-4").color,
     staggerMonster: node(frame, "monster-1").color,
-    staggerHeight: node(frame, "monster-1").transform.translation[1],
+    staggerHeight:
+      node(frame, "monster-1-behavior").transform.translation[1] -
+      node(frame, "monster-3-behavior").transform.translation[1],
     activeMonster: node(frame, "monster-2").color,
     activeTelegraph: node(frame, "monster-2-telegraph-0").color,
     windupMonster: node(frame, "monster-3").color,
@@ -114,7 +116,7 @@ test("default effects draw exactly what main draws today", () => {
     windupPlayer: "#e3a45d",
     hurtPlayer: "#e05a4f",
     staggerMonster: "#e8a25d",
-    staggerHeight: 0.08,
+    staggerHeight: expect.closeTo(0.08, 6),
     activeMonster: "#ff6a4f",
     activeTelegraph: "#f06a4e",
     windupMonster: "#c85b46",
@@ -131,7 +133,7 @@ test("reduced effects draw from the reduced palette and without the stagger hop"
     windupPlayer: palette.playerWindup,
     hurtPlayer: palette.playerHurt,
     staggerMonster: palette.monsterStagger,
-    staggerHeight: 0,
+    staggerHeight: expect.closeTo(0, 6),
     activeMonster: palette.monsterActive,
     activeTelegraph: palette.telegraphActive,
     windupMonster: palette.monsterWindup,
@@ -142,9 +144,8 @@ test("reduced effects draw from the reduced palette and without the stagger hop"
 });
 
 test("effects change only colours and the stagger lift, never what or where things are", () => {
-  // The staggered monster (monster 1) and the nodes drawn relative to it (its behaviour cue)
-  // may differ only in height.
-  const lifted = (id) => id === "monster-1" || id.startsWith("monster-1-");
+  // What stands over the staggered monster's head (monster 1) may differ only in height.
+  const lifted = (id) => id.startsWith("monster-1-");
   const strip = (frame) =>
     frame.nodes.map(({ id, geometry, transform }) => ({
       id,
@@ -158,6 +159,78 @@ test("effects change only colours and the stagger lift, never what or where thin
   const less = buildFrame(snapshot(), 1, 800, 600, "#d6b45f", reduced);
   expect(less.camera).toEqual(full.camera);
   expect(strip(less)).toEqual(strip(full));
+});
+
+test("a monster is a ring under its figure, and a stand-in only while the figure loads", () => {
+  const source = snapshot();
+  source.monsters[1] = monster(2, { definition: "monster.archer", guard: { phase: "raised" } });
+  const loaded = buildFrame(source, 1, 800, 600);
+  // The ring lies on the floor under the body's middle and carries the raised guard's colour.
+  const ring = node(loaded, "monster-2");
+  expect(ring.geometry.resourceKey).toContain("arpg-ring");
+  expect(ring.color).toBe(FULL_EFFECTS.palette.shieldRaised);
+  expect(ring.transform.translation[0]).toBe(6);
+  expect(loaded.nodes.some(({ id }) => id.endsWith("-stand-in"))).toBe(false);
+  const loading = buildFrame(source, 1, 800, 600, undefined, undefined, undefined, undefined, {
+    monster: (definition) => definition === "monster.archer",
+  });
+  expect(loading.nodes.filter(({ id }) => id.endsWith("-stand-in")).map(({ id }) => id)).toEqual([
+    "monster-2-stand-in",
+  ]);
+});
+
+test("once the crypt is drawn the frame keeps only what tells the player something", () => {
+  const source = {
+    ...snapshot(),
+    staticColliders: [
+      { id: 1, kind: "wall", position: [0, 50, 0], halfExtents: [100, 100, 25] },
+      { id: 2, kind: "crate", position: [300, 50, 0], halfExtents: [25, 50, 25] },
+    ],
+    hazards: [{ id: 4, position: [0, 0, 0], radius: 60 }],
+    chests: [
+      { id: 5, position: [100, 50, 0], opened: false, available: true },
+      { id: 6, position: [200, 50, 0], opened: true, available: false },
+    ],
+    groundLoot: [{ id: 7, position: [50, 0, 50], kind: "gold", amount: 3 }],
+    exit: { position: [0, 50, 300], available: true },
+    arrows: [
+      { id: 8, position: [0, 50, 0], velocity: [20, 0, 0], source: { kind: "monster" } },
+      { id: 9, position: [0, 50, 0], velocity: [20, 0, 0], source: { kind: "player" } },
+    ],
+  };
+  source.players[0].weapon = "bow";
+  const draw = (crypt) =>
+    buildFrame(source, 1, 800, 600, undefined, undefined, undefined, undefined, { crypt });
+  const loading = draw(true);
+  for (const id of ["floor", "static-1", "static-2", "hazard-4", "chest-5", "chest-6", "loot-7"])
+    expect(node(loading, id).geometry.kind).not.toBe("mesh");
+  expect(node(loading, "player-bow-1")).toBeDefined();
+  const ids = draw(false).nodes.map(({ id }) => id);
+  for (const id of ["floor", "static-1", "static-2", "hazard-4", "chest-6", "player-bow-1"])
+    expect(ids).not.toContain(id);
+  // What can be opened, taken or left through is ringed, and a streak tells whose arrow flies.
+  for (const id of ["chest-5", "loot-7", "exit"])
+    expect(node(draw(false), id).geometry.resourceKey).toContain("arpg-ring");
+  for (const frame of [loading, draw(false)]) {
+    expect(node(frame, "arrow-8").color).toBe("#ff8a5c");
+    expect(node(frame, "arrow-9").color).toBe("#e8dcc0");
+  }
+});
+
+test("a monster's bar shows the health it has left, over its head", () => {
+  const source = snapshot();
+  source.monsters = [
+    monster(1, { health: 30, maxHealth: 120, position: [0, 50, 0] }),
+    monster(2, { health: 120, maxHealth: 120, behavior: "idle" }),
+    monster(3, { health: 0, maxHealth: 120, alive: false }),
+  ];
+  const frame = buildFrame(source, 1, 800, 600);
+  expect(node(frame, "monster-1-health").transform.scale[0]).toBeCloseTo(0.25, 6);
+  expect(node(frame, "monster-1-health-back").transform.scale[0]).toBe(1);
+  expect(node(frame, "monster-1-health").transform.translation[1]).toBeGreaterThan(1.8);
+  // Nobody has met the second one yet, and the third is dead.
+  expect(frame.nodes.some(({ id }) => id === "monster-2-health")).toBe(false);
+  expect(frame.nodes.some(({ id }) => id.startsWith("monster-3"))).toBe(false);
 });
 
 test("building a frame never modifies the authoritative snapshot", () => {
