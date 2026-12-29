@@ -39,6 +39,7 @@ const FULL_PALETTE = Object.freeze({
   monsterStagger: "#e8a25d",
   monsterDefault: "#8f4037",
   monsterBehavior: MONSTER_BEHAVIOR,
+  monsterHealth: "#c23a2e",
   telegraphWindup: "#824239",
   telegraphActive: "#f06a4e",
 });

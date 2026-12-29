@@ -72,6 +72,37 @@ function rampGeometry([sizeX, sizeY, sizeZ]) {
   };
 }
 
+// A flat ring on the ground: the mark under a player or a monster that carries its state.
+const RING_POINTS = 40;
+function ringGeometry(inner, outer) {
+  const positions = [];
+  const indices = [];
+  for (let step = 0; step < RING_POINTS; step += 1) {
+    const angle = (step / RING_POINTS) * Math.PI * 2;
+    for (const radius of [inner, outer])
+      positions.push([Math.cos(angle) * radius, 0, Math.sin(angle) * radius]);
+    const next = (step + 1) % RING_POINTS;
+    indices.push(step * 2, next * 2, step * 2 + 1, next * 2, next * 2 + 1, step * 2 + 1);
+  }
+  return {
+    kind: "mesh",
+    resourceKey: `arpg-ring:${inner}:${outer}`,
+    positions,
+    normals: positions.map(() => [0, 1, 0]),
+    indices,
+  };
+}
+const PLAYER_RING = ringGeometry(0.4, 0.48);
+const MONSTER_RING = ringGeometry(0.46, 0.53);
+
+// The bar over a monster's head: its health, and its behaviour as a pip beside it.
+const BAR = { width: 0.8, height: 0.075 };
+const HEAD_HEIGHT: Record<string, number> = {
+  "monster.bruiser": 2.4,
+  "monster.brute": 2.05,
+};
+const DEFAULT_HEAD_HEIGHT = 2.1;
+
 // Margin (m) around a barrier's footprint, so a body brushing past its edge stays visible.
 const OCCLUSION_MARGIN = 0.35;
 // Height (m) above the ground of the points kept visible: the upper body and its telegraphs.
@@ -119,30 +150,6 @@ function dungeonFloor(snapshot, scale) {
   };
 }
 
-// The primitive shield board of a raised or rising guard, `offset` in front of `position`
-// along the unit direction it faces. Players and shield monsters share it.
-function shieldBoard(id, position, [directionX, directionZ], offset, look, palette) {
-  const yaw = Math.atan2(directionX, directionZ);
-  return {
-    id,
-    geometry: { kind: "box", size: [0.5, 0.6, 0.08] },
-    color:
-      look === "blocked"
-        ? palette.shieldBlocked
-        : look === "raised"
-          ? palette.shieldRaised
-          : palette.shieldRising,
-    transform: {
-      translation: [
-        position[0] + directionX * offset,
-        Math.max(position[1], 0.5),
-        position[2] + directionZ * offset,
-      ],
-      rotationQuaternion: [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)],
-    },
-  };
-}
-
 // `effects` (presentation-effects.js) picks the combat palette and the stagger lift; nothing
 // else in the frame depends on it.
 export function buildFrame(
@@ -155,6 +162,8 @@ export function buildFrame(
   // The follow camera's drawn pose (follow-camera.js); centred on the focus when omitted.
   pose = cameraPose(focusPoint(snapshot, focusPlayerId)),
   partyColors?: Readonly<Record<number, string>>,
+  // What is still loading and shows as a plain stand-in instead of its model.
+  standIns: { monster?: (definition: string) => boolean } = {},
 ) {
   const { palette } = effects;
   const scale = snapshot.worldUnitsPerMeter;
@@ -187,6 +196,9 @@ export function buildFrame(
   );
   const camera = poseCamera(pose, aspect);
   const floor = dungeonFloor(snapshot, scale);
+  // What faces the camera: the bars over the monsters' heads.
+  const billboard = new THREE.Quaternion().setFromRotationMatrix(camera.matrixWorld).toArray();
+  const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).toArray();
 
   const nodes = [
     {
@@ -296,8 +308,9 @@ export function buildFrame(
         // focus-accent colours (owner decision A on #55).
         {
           id: `player-${player.id}`,
-          geometry: { kind: "cylinder", radius: 0.42, height: 0.03 },
+          geometry: PLAYER_RING,
           color,
+          unlit: true,
           // On the ground under the body, also while it is airborne (#59).
           transform: {
             translation: [position[0], groundHeight(player, scale) + 0.015, position[2]],
@@ -331,7 +344,7 @@ export function buildFrame(
       .filter((monster) => monster.alive)
       .flatMap((monster) => {
         const translation = monster.position.map((value) => value / scale);
-        if (monster.reaction?.kind === "stagger") translation[1] += effects.staggerLift;
+        const lift = monster.reaction?.kind === "stagger" ? effects.staggerLift : 0;
         const phase = monster.action?.phase;
         const monsterColor =
           monster.reaction?.kind === "stagger"
@@ -342,34 +355,32 @@ export function buildFrame(
                 ? palette.monsterWindup
                 : phase === "recovery"
                   ? palette.monsterRecovery
-                  : (palette.monsterBehavior[monster.behavior] ?? palette.monsterDefault);
-        const nodes = [
+                  : monster.guard
+                    ? monster.guard.phase === "raised"
+                      ? palette.shieldRaised
+                      : palette.shieldRising
+                    : (palette.monsterBehavior[monster.behavior] ?? palette.monsterDefault);
+        const ground = (monster.position[1] - 50) / scale;
+        const calm = !phase && !monster.reaction && !monster.guard;
+        const nodes: Record<string, unknown>[] = [
+          // Its figure is an imported character (`monster-layer.ts`); this ring under it carries
+          // the attack phase, stagger, guard and behaviour colours, faint while nothing is up.
           {
             id: `monster-${monster.id}`,
+            geometry: MONSTER_RING,
+            color: monsterColor,
+            unlit: true,
+            opacity: calm ? 0.45 : 0.95,
+            transform: { translation: [translation[0], ground + 0.012, translation[2]] },
+          },
+        ];
+        if (standIns.monster?.(monster.definition))
+          nodes.push({
+            id: `monster-${monster.id}-stand-in`,
             geometry: { kind: "sphere", radius: 0.42 },
             color: monsterColor,
             transform: { translation },
-          },
-        ];
-        // A shield monster's authoritative guard faces its engaged target (#92).
-        const guardTarget = snapshot.players.find(
-          (candidate) => candidate.id === monster.targetPlayerId,
-        );
-        if (monster.guard && guardTarget) {
-          const towardX = guardTarget.position[0] - monster.position[0];
-          const towardZ = guardTarget.position[2] - monster.position[2];
-          const length = Math.hypot(towardX, towardZ) || 1;
-          nodes.push(
-            shieldBoard(
-              `monster-shield-${monster.id}`,
-              translation,
-              [towardX / length, towardZ / length],
-              0.55,
-              monster.guard.phase,
-              palette,
-            ),
-          );
-        }
+          });
         // The focused player's authoritative target lock rings its monster.
         if (focus?.lockedMonsterId === monster.id) {
           for (let index = 0; index < 8; index += 1) {
@@ -388,17 +399,40 @@ export function buildFrame(
             });
           }
         }
-        // The authoritative behaviour, not motion, picks the cue above the head.
+        // Over its head: how hurt it is, and its authoritative behaviour as a coloured pip.
+        const over = ground + (HEAD_HEIGHT[monster.definition] ?? DEFAULT_HEAD_HEIGHT) + lift;
+        const along = (metres) => [
+          translation[0] + right[0] * metres,
+          over + right[1] * metres,
+          translation[2] + right[2] * metres,
+        ];
         const cue = MONSTER_BEHAVIOR_CUES[monster.behavior];
         if (cue)
           nodes.push({
             id: `monster-${monster.id}-behavior`,
-            geometry: { kind: "sphere", radius: 0.09 },
+            geometry: { kind: "sphere", radius: 0.055 },
             color: cue,
-            transform: {
-              translation: [translation[0], translation[1] + 0.62, translation[2]],
-            },
+            unlit: true,
+            transform: { translation: along(-BAR.width / 2 - 0.1) },
           });
+        const health = monster.maxHealth > 0 ? monster.health / monster.maxHealth : 1;
+        if (cue || health < 1)
+          for (const [part, share, from, colour, depth] of [
+            ["health-back", 1, 0, "#17120f", 0.004],
+            ["health", health, 0, palette.monsterHealth, 0.012],
+          ] as const)
+            if (share > 0)
+              nodes.push({
+                id: `monster-${monster.id}-${part}`,
+                geometry: { kind: "box", size: [BAR.width, BAR.height, depth] },
+                color: colour,
+                unlit: true,
+                transform: {
+                  translation: along(from - (BAR.width * (1 - share)) / 2),
+                  rotationQuaternion: billboard,
+                  scale: [share, part === "health" ? 0.7 : 1, 1],
+                },
+              });
         const targetPlayer = snapshot.players.find(
           (candidate) => candidate.id === monster.action?.targetPlayerId,
         );

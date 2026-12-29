@@ -19,6 +19,9 @@ import { createEquipment } from "./character-equipment.ts";
 import { createCharacterAssets } from "./character-assets.ts";
 import { HERO_BUNDLE } from "./character-bundles.js";
 import { createCharacterLayer } from "./character-layer.ts";
+import { combineLayers, createKitAssets } from "./kit-assets.ts";
+import { MONSTER_BUNDLE } from "./monster-bundles.js";
+import { createMonsterLayer } from "./monster-layer.ts";
 import { applyProfile, validateRegistry } from "@moritzbrantner/input-bindings";
 import { keyLabelForAction } from "./binding-labels.js";
 import { createSnapshotStore } from "./snapshot-store.js";
@@ -292,11 +295,69 @@ const characterAssets = createCharacterAssets({
     const equipment = createEquipment({ data, items, sockets });
     return {
       clips: character.clips,
-      createInstance: character.createInstance,
+      createInstance: inTheLight(character).createInstance,
       equip: equipment.equip,
     };
   },
 });
+
+// The crypt's own models: they load once the hero is ready, one after another, and every canvas draws
+// them from the same copy. Until then the frame shows stand-ins.
+const kitFile = async (release, path) => {
+  const response = await fetch(`${import.meta.env.BASE_URL}kits/${release}/${path}`);
+  if (!response.ok) throw new Error(`Kit file ${path} is unavailable (${response.status})`);
+  return response;
+};
+const kitManifests = new Map();
+const kitSource = async (release, key) => {
+  if (!kitManifests.has(release))
+    kitManifests.set(
+      release,
+      kitFile(release, "manifest.json").then((response) => response.json()),
+    );
+  return {
+    manifest: await kitManifests.get(release),
+    key,
+    variant: "default",
+    readResource: async (path) => (await kitFile(release, path)).arrayBuffer(),
+  };
+};
+const kitDecoder = {
+  renderer: textureCapabilities,
+  transcoderPath: `${import.meta.env.BASE_URL}decoders/basis/`,
+};
+// Figures throw shadows and take them.
+const inTheLight = (asset) => ({
+  ...asset,
+  createInstance(...options) {
+    const instance = asset.createInstance(...options);
+    instance.root.traverse((node) => {
+      if (!node.isMesh) return;
+      node.castShadow = node.receiveShadow = true;
+      // The eyes of the dead shine by themselves.
+      if (node.material.name.endsWith(".glow")) {
+        node.material.emissive.copy(node.material.color);
+        node.castShadow = false;
+      }
+    });
+    return instance;
+  },
+});
+const monsterAssets = createKitAssets({
+  pieces: Object.fromEntries(
+    Object.entries(MONSTER_BUNDLE.figures).map(([definition, { key }]) => [
+      definition,
+      async () =>
+        inTheLight(
+          await adaptImportedCharacterBundle(
+            await kitSource(MONSTER_BUNDLE.release, key),
+            kitDecoder,
+          ),
+        ),
+    ]),
+  ),
+});
+const loadKits = () => monsterAssets.load();
 
 // The game world canvas. One frame presenter owns its renderer, projection and resize
 // observer for as long as the canvas is mounted; view changes reconfigure it in place.
@@ -362,7 +423,9 @@ function GameCanvas({
         return renderer;
       },
       buildFrame: (snapshot, id, width, height, accent, effects, pose) =>
-        buildFrame(snapshot, id, width, height, accent, effects, pose, party?.colors),
+        buildFrame(snapshot, id, width, height, accent, effects, pose, party?.colors, {
+          monster: (definition) => !monsterAssets.get(definition),
+        }),
       observeResize: (canvas, onResize) => {
         const observer = new ResizeObserver(() => onResize());
         observer.observe(canvas);
@@ -370,19 +433,29 @@ function GameCanvas({
       },
       requestFrame: (callback) => requestAnimationFrame(callback),
       cancelFrame: (handle) => cancelAnimationFrame(handle),
-      characters: createCharacterLayer({
-        getAsset: characterAssets.get,
-        animation: HERO_BUNDLE.animation,
-        // Animation follows the simulation's fixed tick (arpg-core TICK_HZ).
-        tickHz: 60,
-      }),
+      characters: combineLayers([
+        createCharacterLayer({
+          getAsset: characterAssets.get,
+          animation: HERO_BUNDLE.animation,
+          // Animation follows the simulation's fixed tick (arpg-core TICK_HZ).
+          tickHz: 60,
+        }),
+        createMonsterLayer({
+          figures: MONSTER_BUNDLE.figures,
+          getAsset: monsterAssets.get,
+          tickHz: 60,
+        }),
+      ]),
       vfx: {
         frame: (input) => combatVfx.frame({ ...input, cues: cues.getCues() }),
       },
       view: viewRef.current,
     });
     presenterRef.current = presenter;
+    // A model that arrives while the game is paused still shows.
+    const unsubscribe = monsterAssets.subscribe(() => presenter.configure({}));
     return () => {
+      unsubscribe();
       presenterRef.current = null;
       presenter.dispose();
       characterRenderer = null;
@@ -431,7 +504,10 @@ function useClient() {
     createGameClientRuntime({
       snapshots: snapshotStore,
       // The game starts once both the Rust/Wasm core and the character assets are ready.
-      loadCore: () => Promise.all([initWasm(), characterAssets.load()]),
+      loadCore: async () => {
+        await Promise.all([initWasm(), characterAssets.load()]);
+        void loadKits();
+      },
       // Training sessions (including the default dungeon scenario) are scenario games,
       // which record their session for reproduction export; ordinary play does not.
       createGame: (seed, scenario) =>
