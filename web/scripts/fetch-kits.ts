@@ -3,6 +3,7 @@
 import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { HALLS_BUNDLE } from "../src/crypt-kit.ts";
 import { MONSTER_BUNDLE } from "../src/monster-bundles.js";
 
 export type Kit = { release: string; index: string; keys: readonly string[] };
@@ -14,6 +15,7 @@ export const KITS: readonly Kit[] = [
     index: MONSTER_BUNDLE.index,
     keys: Object.values(MONSTER_BUNDLE.figures).map(({ key }) => key),
   },
+  { release: HALLS_BUNDLE.release, index: HALLS_BUNDLE.index, keys: [HALLS_BUNDLE.key] },
 ];
 
 const safe = (path: string) => /^[\w.-]+$/.test(path) && path !== "." && path !== "..";

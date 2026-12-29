@@ -179,6 +179,44 @@ test("a monster is a ring under its figure, and a stand-in only while the figure
   ]);
 });
 
+test("once the crypt is drawn the frame keeps only what tells the player something", () => {
+  const source = {
+    ...snapshot(),
+    staticColliders: [
+      { id: 1, kind: "wall", position: [0, 50, 0], halfExtents: [100, 100, 25] },
+      { id: 2, kind: "crate", position: [300, 50, 0], halfExtents: [25, 50, 25] },
+    ],
+    hazards: [{ id: 4, position: [0, 0, 0], radius: 60 }],
+    chests: [
+      { id: 5, position: [100, 50, 0], opened: false, available: true },
+      { id: 6, position: [200, 50, 0], opened: true, available: false },
+    ],
+    groundLoot: [{ id: 7, position: [50, 0, 50], kind: "gold", amount: 3 }],
+    exit: { position: [0, 50, 300], available: true },
+    arrows: [
+      { id: 8, position: [0, 50, 0], velocity: [20, 0, 0], source: { kind: "monster" } },
+      { id: 9, position: [0, 50, 0], velocity: [20, 0, 0], source: { kind: "player" } },
+    ],
+  };
+  source.players[0].weapon = "bow";
+  const draw = (crypt) =>
+    buildFrame(source, 1, 800, 600, undefined, undefined, undefined, undefined, { crypt });
+  const loading = draw(true);
+  for (const id of ["floor", "static-1", "static-2", "hazard-4", "chest-5", "chest-6", "loot-7"])
+    expect(node(loading, id).geometry.kind).not.toBe("mesh");
+  expect(node(loading, "player-bow-1")).toBeDefined();
+  const ids = draw(false).nodes.map(({ id }) => id);
+  for (const id of ["floor", "static-1", "static-2", "hazard-4", "chest-6", "player-bow-1"])
+    expect(ids).not.toContain(id);
+  // What can be opened, taken or left through is ringed, and a streak tells whose arrow flies.
+  for (const id of ["chest-5", "loot-7", "exit"])
+    expect(node(draw(false), id).geometry.resourceKey).toContain("arpg-ring");
+  for (const frame of [loading, draw(false)]) {
+    expect(node(frame, "arrow-8").color).toBe("#ff8a5c");
+    expect(node(frame, "arrow-9").color).toBe("#e8dcc0");
+  }
+});
+
 test("a monster's bar shows the health it has left, over its head", () => {
   const source = snapshot();
   source.monsters = [

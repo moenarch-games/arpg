@@ -4,7 +4,7 @@
 // strike is, and what its defeat looks like. Presentation only.
 
 import type * as THREE from "three";
-import { type BoneDebris, createBoneDebris, shines } from "./bone-debris.ts";
+import { type BoneDebris, createBoneDebris, roomAround, shines } from "./bone-debris.ts";
 import {
   type CharacterAnimation,
   type CharacterAssetLike,
@@ -154,19 +154,16 @@ export function createMonsterLayer(options: {
             ])
             .sort((a, b) => Math.hypot(a[0]!, a[1]!) - Math.hypot(b[0]!, b[1]!))[0] ?? [1, 0];
           const length = Math.hypot(killer[0]!, killer[1]!) || 1;
-          const room = snapshot.rooms?.find((candidate) => candidate.id === monster.roomId);
           debris.shatter(standing as unknown as THREE.Object3D, {
             seed: monster.id,
             push: [killer[0]! / length, killer[1]! / length],
             floor: (monster.position[1]! - BODY_HALF_HEIGHT) / scale,
-            bounds: room
-              ? {
-                  minX: room.minX / scale,
-                  maxX: room.maxX / scale,
-                  minZ: room.minZ / scale,
-                  maxZ: room.maxZ / scale,
-                }
-              : null,
+            bounds: roomAround(
+              snapshot.rooms,
+              scale,
+              monster.position[0]! / scale,
+              monster.position[2]! / scale,
+            ),
             gentle: view.gentle,
           });
         }

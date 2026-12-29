@@ -10,6 +10,7 @@ import {
   dressCharacter,
 } from "./dress-character.ts";
 import { readTar } from "./fetch-combat-effects.ts";
+import { clipNames, trimClips } from "./trim-clips.ts";
 
 type Bundle = {
   release: string;
@@ -19,6 +20,8 @@ type Bundle = {
   variant: string;
   /** `index` and `ref` name the release the items come from, when not the character's own. */
   equipment: { index?: string; ref?: string; items: Record<string, { key: string }> };
+  /** The clips the game plays; a character made at setup keeps no others. */
+  animation?: unknown;
   /** The garment library release and what the character wears from it. */
   clothing?: { tar: string; descriptor: string; ref: string; outfit: Outfit };
 };
@@ -126,8 +129,10 @@ export async function prepareCharacterAssets({
     const manifestText = JSON.stringify({ ...index, entries }) + "\n";
     // A dressed character's manifest names files made here, so the released one is kept in
     // `dressed.json` with what the character was dressed from.
+    const plays = clipNames(bundle.animation);
     const dressedFrom =
-      clothing && JSON.stringify({ released: manifestText, clothingRef, outfit: clothing.outfit });
+      clothing &&
+      JSON.stringify({ released: manifestText, clothingRef, outfit: clothing.outfit, plays });
     const dressed = JSON.parse(
       (await readFile(resolve(target, "dressed.json"), "utf8").catch(absent)) ?? "null",
     ) as { from: string; files: string[] } | null;
@@ -186,6 +191,14 @@ export async function prepareCharacterAssets({
         if (clothing) {
           const [body, ...rest] = entries;
           const made = await dress(stage, body!, bundle.key, clothing, request);
+          if (plays.length && body!.clips) {
+            const path = resolve(stage, body!.clips);
+            const all = new Uint8Array(await readFile(path));
+            const kept = await trimClips(all, plays);
+            await writeFile(path, kept);
+            if (made.entry.bytes !== undefined) made.entry.bytes += kept.length - all.length;
+            made.files.push(body!.clips);
+          }
           await writeFile(
             resolve(stage, "manifest.json"),
             JSON.stringify({ ...index, entries: [made.entry, ...rest] }) + "\n",

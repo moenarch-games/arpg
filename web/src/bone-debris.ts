@@ -44,7 +44,7 @@ interface Part {
 }
 
 interface Piece {
-  mesh: THREE.Mesh;
+  mesh: THREE.Object3D;
   velocity: THREE.Vector3;
   spin: THREE.Vector3;
   rest: number;
@@ -60,10 +60,9 @@ export function splitByJoint(mesh: THREE.SkinnedMesh): Part[] {
   const { geometry, skeleton } = mesh;
   const owner = skeleton.bones.map((bone) => {
     let at: THREE.Object3D | null = bone;
-    while (at && !LOOSE.has(at.name)) at = at.parent;
-    // The neck and collarbones hang above every loose joint but the chest.
-    const index = at ? skeleton.bones.indexOf(at as THREE.Bone) : -1;
-    return index < 0 ? skeleton.bones.findIndex((candidate) => candidate.name === "pelvis") : index;
+    // A joint nothing hangs on is not in the skeleton.
+    while (at && !(LOOSE.has(at.name) && skeleton.bones.includes(at as THREE.Bone))) at = at.parent;
+    return skeleton.bones.indexOf((at ?? bone) as THREE.Bone);
   });
   const position = geometry.getAttribute("position");
   const skinIndex = geometry.getAttribute("skinIndex");
@@ -128,6 +127,24 @@ export function splitByJoint(mesh: THREE.SkinnedMesh): Part[] {
 /** Whether a mesh is what shines by itself: the eyes of the dead. */
 export const shines = (mesh: THREE.Mesh) =>
   !Array.isArray(mesh.material) && mesh.material.name.endsWith(".glow");
+
+/** The room a point (m) lies in, as the walls that hold what flies there. */
+export function roomAround(
+  rooms: readonly DebrisBounds[] | undefined,
+  scale: number,
+  x: number,
+  z: number,
+): DebrisBounds | null {
+  const inside = (rooms ?? [])
+    .map(({ minX, maxX, minZ, maxZ }) => ({
+      minX: minX / scale,
+      maxX: maxX / scale,
+      minZ: minZ / scale,
+      maxZ: maxZ / scale,
+    }))
+    .find((room) => x >= room.minX && x <= room.maxX && z >= room.minZ && z <= room.maxZ);
+  return inside ?? null;
+}
 
 /** A number in [0, 1) that is the same for the same figure and part. */
 function chance(seed: number, salt: number) {
@@ -253,6 +270,45 @@ export function createBoneDebris() {
           root.add(loose);
         }
       });
+      while (pieces.length > MAX_PIECES) remove(pieces.shift()!);
+    },
+    /** Throws one flat thing, such as a splinter of a crate. */
+    throwPiece(
+      object: THREE.Object3D,
+      {
+        seed,
+        at,
+        push,
+        bounds,
+        gentle = false,
+      }: {
+        seed: number;
+        at: readonly [number, number, number];
+        push: readonly [number, number];
+        bounds: DebrisBounds | null;
+        gentle?: boolean;
+      },
+    ) {
+      const wild = gentle ? 0.2 : 1;
+      const some = (step: number) => chance(seed, step) - 0.5;
+      object.position.set(at[0] + some(1) * 0.3, at[1], at[2] + some(2) * 0.3);
+      object.rotation.set(some(3) * 6, some(4) * 6, some(5) * 6);
+      pieces.push({
+        mesh: object,
+        velocity: new THREE.Vector3(
+          (push[0] * 1.6 + some(6) * 3.4) * wild,
+          (1.2 + chance(seed, 7) * 2) * wild,
+          (push[1] * 1.6 + some(8) * 3.4) * wild,
+        ),
+        spin: new THREE.Vector3(some(9) * 16, some(10) * 16, some(11) * 16).multiplyScalar(wild),
+        rest: 0.014,
+        flat: up,
+        bounds,
+        floor: 0,
+        age: 0,
+        lies: false,
+      });
+      root.add(object);
       while (pieces.length > MAX_PIECES) remove(pieces.shift()!);
     },
     /** Moves everything on by simulation time. */

@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import { presentedFacing } from "./character-layer.ts";
 import { CAMERA_FOV_DEGREES, cameraPose, focusPoint, poseCamera } from "./follow-camera.js";
+import { barrierOccludes, readablePoints } from "./occlusion.ts";
 import { FULL_EFFECTS } from "./presentation-effects.js";
 
 // Monster head cues by published behaviour (#109). Body colours by behaviour, attack
@@ -15,29 +16,6 @@ const MONSTER_BEHAVIOR_CUES: Record<string, string> = {
   searching: "#f2c14e",
   returning: "#9a9aa8",
 };
-
-// Whether the segment start→end crosses the box [minimum, maximum] (per axis), ignoring
-// the few percent at either end so a box touching the camera or the target does not count.
-function segmentIntersectsBox(start, end, boxMinimum, boxMaximum) {
-  let minimumT = 0;
-  let maximumT = 1;
-  for (let axis = 0; axis < 3; axis += 1) {
-    const [minimum, maximum] = [boxMinimum[axis], boxMaximum[axis]];
-    const delta = end[axis] - start[axis];
-    if (Math.abs(delta) < 1e-9) {
-      if (start[axis] < minimum || start[axis] > maximum) return false;
-      continue;
-    }
-    const first = (minimum - start[axis]) / delta;
-    const second = (maximum - start[axis]) / delta;
-    const enter = Math.min(first, second);
-    const exit = Math.max(first, second);
-    minimumT = Math.max(minimumT, enter);
-    maximumT = Math.min(maximumT, exit);
-    if (minimumT > maximumT) return false;
-  }
-  return maximumT >= 0.03 && minimumT <= 0.97;
-}
 
 // A ramp collider (#59) as the authority shapes it: a wedge inside its box, rising from the
 // box's bottom at its +Z end to its top at its -Z end. Faces carry their own vertices and
@@ -94,40 +72,19 @@ function ringGeometry(inner, outer) {
 }
 const PLAYER_RING = ringGeometry(0.4, 0.48);
 const MONSTER_RING = ringGeometry(0.46, 0.53);
+const CHEST_RING = ringGeometry(0.56, 0.62);
+const EXIT_RING = ringGeometry(0.92, 1);
+const LOOT_RING = ringGeometry(0.3, 0.345);
+// How much higher than the authority's body middle an arrow is drawn: where the bow is held.
+export const ARROW_HEIGHT = 0.5;
 
 // The bar over a monster's head: its health, and its behaviour as a pip beside it.
 const BAR = { width: 0.8, height: 0.075 };
 const HEAD_HEIGHT: Record<string, number> = {
-  "monster.bruiser": 2.4,
-  "monster.brute": 2.05,
+  "monster.bruiser": 2.35,
+  "monster.brute": 1.85,
 };
 const DEFAULT_HEAD_HEIGHT = 2.1;
-
-// Margin (m) around a barrier's footprint, so a body brushing past its edge stays visible.
-const OCCLUSION_MARGIN = 0.35;
-// Height (m) above the ground of the points kept visible: the upper body and its telegraphs.
-const READABLE_HEIGHT = 1.2;
-
-// Whether a wall or door blocks the actual camera's line of sight to any readable point
-// (the focused player, and monsters showing a strike telegraph). Visual only: the collider
-// itself is never changed.
-function barrierOccludes(collider, cameraPosition, readablePoints, scale) {
-  const center = collider.position.map((value) => value / scale);
-  const half = collider.halfExtents.map((value) => value / scale);
-  const minimum = [
-    center[0] - half[0] - OCCLUSION_MARGIN,
-    center[1] - half[1],
-    center[2] - half[2] - OCCLUSION_MARGIN,
-  ];
-  const maximum = [
-    center[0] + half[0] + OCCLUSION_MARGIN,
-    center[1] + half[1],
-    center[2] + half[2] + OCCLUSION_MARGIN,
-  ];
-  return readablePoints.some((point) =>
-    segmentIntersectsBox(cameraPosition, point, minimum, maximum),
-  );
-}
 
 // Height (m) of the ground under a player, from its authoritative motion; snapshots without
 // it (older fixtures) keep the ring at the body's height.
@@ -163,19 +120,16 @@ export function buildFrame(
   pose = cameraPose(focusPoint(snapshot, focusPlayerId)),
   partyColors?: Readonly<Record<number, string>>,
   // What is still loading and shows as a plain stand-in instead of its model.
-  standIns: { monster?: (definition: string) => boolean } = {},
+  standIns: { monster?: (definition: string) => boolean; crypt?: boolean } = {},
 ) {
+  // The crypt and its things are drawn from their kit (`crypt-layer.ts`) once it is there; then
+  // this frame keeps only what tells the player something: rings, bars, telegraphs and streaks.
+  const plain = standIns.crypt ?? true;
   const { palette } = effects;
   const scale = snapshot.worldUnitsPerMeter;
   const focus =
     snapshot.players.find((player) => player.id === focusPlayerId) ?? snapshot.players[0];
-  const readablePoints = [
-    ...(partyColors ? snapshot.players : [focus].filter(Boolean)),
-    ...snapshot.monsters.filter(
-      (monster) =>
-        monster.alive && (monster.action?.phase === "windup" || monster.action?.phase === "active"),
-    ),
-  ].map((body) => [body.position[0] / scale, READABLE_HEIGHT, body.position[2] / scale]);
+  const inSight = readablePoints(snapshot, focusPlayerId, Boolean(partyColors));
   const aspect = Math.max(1, width) / Math.max(1, height);
   const near = 0.1;
   const far = 100;
@@ -200,7 +154,16 @@ export function buildFrame(
   const billboard = new THREE.Quaternion().setFromRotationMatrix(camera.matrixWorld).toArray();
   const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).toArray();
 
-  const nodes = [
+  const ring = (id, [x, , z], geometry, color, opacity = 0.9) => ({
+    id,
+    geometry,
+    color,
+    unlit: true,
+    opacity,
+    transform: { translation: [x / scale, 0.02, z / scale] },
+  });
+
+  const boxes = () => [
     {
       id: "floor",
       geometry: { kind: "box", size: floor.size },
@@ -210,7 +173,7 @@ export function buildFrame(
     ...snapshot.staticColliders.map((collider) => {
       const fullSize = collider.halfExtents.map((value) => (value * 2) / scale);
       const isBarrier = collider.kind === "wall" || collider.kind === "door";
-      const lowered = isBarrier && barrierOccludes(collider, pose.position, readablePoints, scale);
+      const lowered = isBarrier && barrierOccludes(collider, pose.position, inSight, scale);
       const visualHeight = lowered ? Math.min(fullSize[1], 0.55) : fullSize[1];
       const translation = collider.position.map((value) => value / scale);
       if (isBarrier) translation[1] = visualHeight / 2;
@@ -238,7 +201,7 @@ export function buildFrame(
         transform: { translation },
       };
     }),
-    // Poison pools (#64): flat discs on the floor, drawn from the authority's hazards.
+    // Poison pools (#64), drawn from the authority's hazards.
     ...(snapshot.hazards ?? []).map((hazard) => {
       const size = (hazard.radius * 2) / scale;
       return {
@@ -250,6 +213,56 @@ export function buildFrame(
         },
       };
     }),
+    ...(snapshot.chests ?? []).map((chest) => ({
+      id: `chest-${chest.id}`,
+      geometry: { kind: "box", size: [0.6, 0.4, 0.4] },
+      color: chest.opened ? "#3a3530" : chest.available ? "#d6b45f" : "#6b5236",
+      transform: {
+        translation: chest.position.map((value, axis) => (axis === 1 ? 0.2 : value / scale)),
+      },
+    })),
+    ...(snapshot.groundLoot ?? []).map((loot) => ({
+      id: `loot-${loot.id}`,
+      geometry: { kind: "sphere", radius: 0.16 },
+      color: loot.kind === "gold" ? "#d9b44a" : "#c8c1b7",
+      transform: {
+        translation: [loot.position[0] / scale, 0.16, loot.position[2] / scale],
+      },
+    })),
+  ];
+  // What can be used or picked up is ringed.
+  const marks = () => [
+    ...snapshot.staticColliders
+      .filter(({ kind }) => kind === "ramp")
+      .map((collider) => ({
+        // The body of a ramp, under its paving.
+        id: `static-${collider.id}`,
+        geometry: rampGeometry(collider.halfExtents.map((value) => (value * 2) / scale)),
+        color: "#5a5c62",
+        transform: {
+          translation: collider.position.map(
+            (value, axis) => value / scale - (axis === 1 ? 0.05 : 0),
+          ),
+        },
+      })),
+    ...(snapshot.chests ?? [])
+      .filter((chest) => chest.available && !chest.opened)
+      .map((chest) => ring(`chest-${chest.id}`, chest.position, CHEST_RING, "#d6b45f")),
+    ...(snapshot.exit?.available
+      ? [ring("exit", snapshot.exit.position, EXIT_RING, "#7fe0a8")]
+      : []),
+    ...(snapshot.groundLoot ?? []).map((loot) =>
+      ring(
+        `loot-${loot.id}`,
+        loot.position,
+        LOOT_RING,
+        loot.kind === "gold" ? "#d9b44a" : "#c8c1b7",
+      ),
+    ),
+  ];
+
+  const nodes = [
+    ...(plain ? boxes() : marks()),
     ...snapshot.players.flatMap((player) => {
       const position = player.position.map((value) => value / scale);
       // The exact committed or intended direction, as the humanoid faces it.
@@ -285,7 +298,7 @@ export function buildFrame(
               partyColors?.[player.id] ??
               (player.id === focusPlayerId ? focusPlayerAccent : palette.playerPeer));
       const bow =
-        player.weapon === "bow"
+        plain && player.weapon === "bow"
           ? [
               {
                 id: `player-bow-${player.id}`,
@@ -318,24 +331,24 @@ export function buildFrame(
         },
       ];
     }),
-    ...(snapshot.chests ?? []).map((chest) => ({
-      id: `chest-${chest.id}`,
-      geometry: { kind: "box", size: [0.6, 0.4, 0.4] },
-      color: chest.opened ? "#3a3530" : chest.available ? "#d6b45f" : "#6b5236",
-      transform: {
-        translation: chest.position.map((value, axis) => (axis === 1 ? 0.2 : value / scale)),
-      },
-    })),
     ...(snapshot.arrows ?? []).map((arrow) => {
       const translation = arrow.position.map((value) => value / scale);
       const yaw = Math.atan2(arrow.velocity[0], arrow.velocity[2]);
       return {
         id: `arrow-${arrow.id}`,
-        geometry: { kind: "box", size: [0.04, 0.04, 0.5] },
+        // Once the arrow itself is drawn this is the streak behind it, which tells whose it is.
+        geometry: { kind: "box", size: plain ? [0.04, 0.04, 0.5] : [0.025, 0.025, 0.7] },
+        ...(plain ? {} : { unlit: true, opacity: 0.55 }),
         // Player arrows and monster shots fly the same authoritative path (#108).
         color: arrow.source.kind === "monster" ? "#ff8a5c" : "#e8dcc0",
         transform: {
-          translation: [translation[0], Math.max(translation[1], 0.55), translation[2]],
+          translation: plain
+            ? [translation[0], Math.max(translation[1], 0.55), translation[2]]
+            : [
+                translation[0] - Math.sin(yaw) * 0.8,
+                Math.max(translation[1], 0.55) + ARROW_HEIGHT,
+                translation[2] - Math.cos(yaw) * 0.8,
+              ],
           rotationQuaternion: [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)],
         },
       };
@@ -389,6 +402,7 @@ export function buildFrame(
               id: `monster-${monster.id}-lock-${index}`,
               geometry: { kind: "sphere", radius: 0.06 },
               color: "#7fd1ff",
+              unlit: true,
               transform: {
                 translation: [
                   translation[0] + Math.cos(angle) * 0.62,
@@ -445,6 +459,7 @@ export function buildFrame(
                 id: `monster-${monster.id}-aim-${index}`,
                 geometry: { kind: "sphere", radius: 0.06 },
                 color: "#c86a4a",
+                unlit: true,
                 transform: {
                   translation: [
                     (monster.position[0] +
@@ -487,9 +502,10 @@ export function buildFrame(
                     id: `monster-${monster.id}-telegraph-${index}`,
                     geometry: {
                       kind: "box",
-                      size: [segmentLength, 0.05, 0.14],
+                      size: [segmentLength, 0.02, 0.07],
                     },
                     color: telegraphColor,
+                    unlit: true,
                     transform: {
                       translation: point,
                       rotationQuaternion: [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)],
@@ -497,8 +513,9 @@ export function buildFrame(
                   }
                 : {
                     id: `monster-${monster.id}-telegraph-${index}`,
-                    geometry: { kind: "sphere", radius: 0.075 },
+                    geometry: { kind: "sphere", radius: 0.065 },
                     color: telegraphColor,
+                    unlit: true,
                     transform: { translation: point },
                   },
             );
@@ -506,8 +523,9 @@ export function buildFrame(
           if (targetPlayer?.alive) {
             nodes.push({
               id: `monster-${monster.id}-target`,
-              geometry: { kind: "sphere", radius: 0.12 },
+              geometry: { kind: "sphere", radius: 0.08 },
               color: telegraphColor,
+              unlit: true,
               transform: {
                 translation: [
                   targetPlayer.position[0] / scale,
@@ -520,14 +538,6 @@ export function buildFrame(
         }
         return nodes;
       }),
-    ...(snapshot.groundLoot ?? []).map((loot) => ({
-      id: `loot-${loot.id}`,
-      geometry: { kind: "sphere", radius: 0.16 },
-      color: loot.kind === "gold" ? "#d9b44a" : "#c8c1b7",
-      transform: {
-        translation: [loot.position[0] / scale, 0.16, loot.position[2] / scale],
-      },
-    })),
   ];
 
   return {

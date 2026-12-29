@@ -49,8 +49,10 @@ export interface SceneRendererLike<Frame> {
 export interface LayerView {
   playerId: number | null;
   pose?: CameraPose;
-  // Reduced motion: things fall instead of flying.
+  // Reduced motion: things fall instead of flying and fires burn steadily.
   gentle: boolean;
+  // The display clock in seconds.
+  time?: number;
 }
 
 // In-world humanoid characters (#55): synced to each drawn snapshot before the frame.
@@ -201,6 +203,7 @@ export function createFramePresenter<
         playerId: view.playerId,
         pose,
         gentle: effects.reducedMotion,
+        time: (time ?? options.now?.() ?? performance.now()) / 1000,
       });
       if (changed || !rootsSubmitted) renderer.renderImportedRoots({ camera: frame.camera, roots });
       rootsSubmitted = true;
