@@ -1,0 +1,23 @@
+{
+  "release": "crypt-undead",
+  "recipe": {
+    "script": "adapters/blender/crypt_undead.py",
+    "sha256": "d2970b5ece3d96a759e7883e0e62cc52e6c7f996c5b9159ea34d2345624d8579",
+    "blenderVersion": "5.3.0"
+  },
+  "descriptor": {
+    "schemaVersion": 1,
+    "kind": "crypt-undead-descriptor",
+    "mediaType": "application/json",
+    "sha256": "d260f3c7a4d35cb3ba49b6d3e7d20aa63413bdc1f5a9977d19facbdcfb43cc5b",
+    "byteLength": 7718,
+    "metadata": {}
+  },
+  "releases": {
+    "humanoid-body-male": "af51ed033ab2c8a6b7cf0ffb7fec54894d5942781befff8bcaf5060a19fc306f",
+    "greyhaven-monsters": "975c30ec0687c4cdffe0a7a5f0cacbee452ab4024e21b179985898b4fd0430d1",
+    "humanoid-clothing": "1702bfe1f287df71f93736d8a3e37c9123130ec49f141cb6636e581d30300de6",
+    "humanoid-equipment": "e3059939410b808cd7704c16d7e06ac9e8f7b592114733d1608d1b6709f52c16",
+    "humanoid-animations": "026877f51f0f226adf7a73a40755314af05053181fa5a991a070062907f1b3d6"
+  }
+}

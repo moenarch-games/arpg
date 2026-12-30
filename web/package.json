@@ -13,7 +13,7 @@
     "test:browser": "playwright test",
     "setup": "bun run vendor && bun run characters && bun run kits && bun run effects && bun run sounds && bun run wasm",
     "characters": "bun scripts/fetch-character-assets.ts",
-    "kits": "bun scripts/fetch-kits.ts",
+    "kits": "bun scripts/stage-kits.ts",
     "effects": "bun scripts/fetch-combat-effects.ts",
     "build": "vite build",
     "dev": "vite",

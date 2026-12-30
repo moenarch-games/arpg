@@ -12,7 +12,7 @@ The browser slice currently proves:
 - a procedurally partitioned, seeded dungeon whose walls and doorways are resolved by Rapier physics inside the Rust simulation;
 - an isometric follow camera and 3D scene rendered through `3d-lab`, with players shown as asset-tooling's generic male body in the Ranger's clothes (selected per-entry downloads prepared by `bun run setup`; [loading evidence](docs/character-loading.md));
 - nearby primary attacks against deterministic monster state;
-- a torchlit crypt laid from the authority's own boxes, with gates, chests, crates, gold, arrows and poison, and five undead whose skeletons fall apart, from asset-tooling's `crypt-halls` and `crypt-undead` kits ([how it loads](docs/character-loading.md#the-crypt-and-its-monsters));
+- a torchlit crypt laid from the authority's own boxes, with gates, chests, crates, gold, arrows and poison, and five undead whose skeletons fall apart, from the kits `crypt-halls` and `crypt-undead` ([how they are made](kits/README.md), [how they load](docs/character-loading.md#the-crypt-and-its-monsters));
 - cosmetic combat effects (impact and block sparks, dust, weapon trails) from asset-tooling's baked `combat-effects` flipbooks, pinned by tar SHA-256 and prepared by `bun run setup`; they follow the combat-effects and reduced-motion settings, use lighter presets under reduced flashes, and the game plays without them if they fail to load;
 - deterministic character progression exposed through authoritative snapshots;
 - a deterministic combat training arena available through the character screen or `?scenario=training&seed=<u32>`, with pause, single-step, explicit simulation speed, seed restart, and live combat diagnostics;

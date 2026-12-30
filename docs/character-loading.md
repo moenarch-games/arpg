@@ -31,8 +31,8 @@ from 5.0 MB to 0.4 MB.
 
 ## The crypt and its monsters
 
-`bun run kits` (part of `bun run setup`) copies the entries the game draws from two rolling asset-tooling
-releases into `public/kits/`: `crypt-halls` (2.1 MB, every stone and thing of the dungeon) and `crypt-undead`
+`bun run kits` (part of `bun run setup`) copies the entries the game draws from the two kits of this
+repository ([`kits/`](../kits/README.md)) into `public/kits/`: `crypt-halls` (2.1 MB, every stone and thing of the dungeon) and `crypt-undead`
 (3.9 MB, five figures). They load after the hero, the room first, then one monster after another. The game never
 waits for them: until a model is there, or if it fails, its plain stand-in is drawn.
 

@@ -1,0 +1,11 @@
+{
+  "extends": "../../asset-tooling/tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "asset-tooling/scripts/*": ["../../asset-tooling/scripts/*"],
+      "asset-tooling/*": ["../../asset-tooling/src/*"],
+      "*": ["../../asset-tooling/node_modules/@types/*"]
+    }
+  },
+  "include": ["*.ts", "test/*.ts"]
+}
