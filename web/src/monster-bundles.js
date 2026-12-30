@@ -1,4 +1,4 @@
-// How the crypt's monsters look: asset-tooling's `crypt-undead` release (docs/crypt-undead.md there),
+// How the crypt's monsters look: the `crypt-undead` kit (kits/crypt-undead.md),
 // one figure per arpg-core monster definition. Setup copies the figures into
 // `public/kits/crypt-undead/`; they load after the hero, and a marker stands in until then.
 //
@@ -35,9 +35,7 @@ const figure = (key, { gaits, attack: strike, guard, falls }) =>
   });
 
 export const MONSTER_BUNDLE = Object.freeze({
-  release: "crypt-undead",
-  index:
-    "https://github.com/moritzbrantner/asset-tooling/releases/download/crypt-undead/crypt-undead.index.json",
+  kit: "crypt-undead",
   figures: Object.freeze({
     // A hulk that goes for its prey with its claws.
     "monster.brute": figure("brute", {

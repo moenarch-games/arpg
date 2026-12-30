@@ -1,0 +1,2 @@
+# Built by kits/*.ts.
+/assets/kits/** -text -diff linguist-generated

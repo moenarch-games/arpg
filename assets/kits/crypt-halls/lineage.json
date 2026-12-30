@@ -1,0 +1,21 @@
+{
+  "release": "crypt-halls",
+  "descriptor": {
+    "schemaVersion": 1,
+    "kind": "crypt-halls-descriptor",
+    "mediaType": "application/json",
+    "sha256": "20bf30b24951be50d5252ecde734f6772c327faa08f973e0e84b1e9f770b1a79",
+    "byteLength": 4040,
+    "metadata": {}
+  },
+  "blenderVersion": "5.3.0",
+  "recipe": {
+    "adapters/blender/crypt_halls.py": "bee5a1e6b4004bdf1ec48cee3149e247da34c953f9de1d075b0bdbb9267288f9",
+    "adapters/blender/crypt_undead.py": "d2970b5ece3d96a759e7883e0e62cc52e6c7f996c5b9159ea34d2345624d8579"
+  },
+  "sources": {
+    "stoneColour": "c66de7f7b48ef1ba542c17af780787ca6d43da2160a46ff3544dd9fcdf65ca30",
+    "stoneHeight": "e8ef6d94411f6b8396425426c08d9848feb0c81ac29c4a6acae28342786f17a1",
+    "woodColour": "04191d71093db79b378b6b16d0f7c51560294cfd8b7c15d20456d154eb5811d7"
+  }
+}

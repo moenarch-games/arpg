@@ -388,10 +388,7 @@ const monsterAssets = createKitAssets({
       definition,
       async () =>
         inTheLight(
-          await adaptImportedCharacterBundle(
-            await kitSource(MONSTER_BUNDLE.release, key),
-            kitDecoder,
-          ),
+          await adaptImportedCharacterBundle(await kitSource(MONSTER_BUNDLE.kit, key), kitDecoder),
         ),
     ]),
   ),
@@ -401,7 +398,7 @@ const cryptAssets = createKitAssets<CryptKit>({
   pieces: {
     "The crypt": async () => {
       const item = await adaptImportedItemBundle(
-        await kitSource(HALLS_BUNDLE.release, HALLS_BUNDLE.key),
+        await kitSource(HALLS_BUNDLE.kit, HALLS_BUNDLE.key),
         kitDecoder,
       );
       return readCryptKit(item.createInstance().root, (material) => mirror(material, 0.55));

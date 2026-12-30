@@ -1,11 +1,9 @@
-// The crypt's pieces (asset-tooling `crypt-halls`): one file whose nodes are the stones, the gate, the lights
+// The crypt's pieces (the `crypt-halls` kit): one file whose nodes are the stones, the gate, the lights
 // and the things of the dungeon, all on one atlas. Read once and shared by every canvas.
 import * as THREE from "three";
 
 export const HALLS_BUNDLE = Object.freeze({
-  release: "crypt-halls",
-  index:
-    "https://github.com/moritzbrantner/asset-tooling/releases/download/crypt-halls/crypt-halls.index.json",
+  kit: "crypt-halls",
   key: "crypt-halls.pieces",
 });
 
