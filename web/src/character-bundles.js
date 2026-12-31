@@ -1,4 +1,4 @@
-// Released asset-tooling character bundles the game ships (arpg#55, Atlas 3.2.1). The
+// Released character bundles the game ships (arpg#55, Atlas 3.2.1). The
 // setup step unpacks each into `public/characters/<release>/`.
 
 const segment = (clip, from, to) => Object.freeze({ clip, from, to });
@@ -21,17 +21,17 @@ const zone = (texture, colour) => Object.freeze({ texture, colour });
 export const HERO_BUNDLE = Object.freeze({
   release: "humanoid-body-male",
   index:
-    "https://github.com/moritzbrantner/asset-tooling/releases/download/humanoid-body-male/humanoid-body-male.index.json",
-  ref: "https://github.com/moritzbrantner/asset-tooling/releases/download/humanoid-body-male/export.ref.json",
+    "https://github.com/moenarch-games/kit-characters/releases/download/humanoid-body-male/humanoid-body-male.index.json",
+  ref: "https://github.com/moenarch-games/kit-characters/releases/download/humanoid-body-male/export.ref.json",
   key: "humanoid.body.male",
   variant: "default",
   // What the hero wears over the generic body: the Ranger's hood, tunic and armour from the
   // humanoid-clothing garment library. Setup dresses him once (`scripts/dress-character.ts`).
   clothing: Object.freeze({
-    tar: "https://github.com/moritzbrantner/asset-tooling/releases/download/humanoid-clothing/humanoid-clothing.kit.tar",
+    tar: "https://github.com/moenarch-games/kit-characters/releases/download/humanoid-clothing/humanoid-clothing.kit.tar",
     descriptor:
-      "https://github.com/moritzbrantner/asset-tooling/releases/download/humanoid-clothing/descriptor.json",
-    ref: "https://github.com/moritzbrantner/asset-tooling/releases/download/humanoid-clothing/export.ref.json",
+      "https://github.com/moenarch-games/kit-characters/releases/download/humanoid-clothing/descriptor.json",
+    ref: "https://github.com/moenarch-games/kit-characters/releases/download/humanoid-clothing/export.ref.json",
     outfit: Object.freeze({
       meshes: Object.freeze([
         "ranger.hood",
@@ -107,8 +107,8 @@ export const HERO_BUNDLE = Object.freeze({
   equipment: Object.freeze({
     // The items come from the rolling humanoid-equipment release (asset-tooling #517), with the same keys.
     index:
-      "https://github.com/moritzbrantner/asset-tooling/releases/download/humanoid-equipment/humanoid-equipment.index.json",
-    ref: "https://github.com/moritzbrantner/asset-tooling/releases/download/humanoid-equipment/export.ref.json",
+      "https://github.com/moenarch-games/kit-characters/releases/download/humanoid-equipment/humanoid-equipment.index.json",
+    ref: "https://github.com/moenarch-games/kit-characters/releases/download/humanoid-equipment/export.ref.json",
     items: Object.freeze({
       sword: Object.freeze({ key: "equipment.sword.arming", frame: "grip" }),
       shield: Object.freeze({ key: "equipment.shield.heater", frame: "grip" }),
