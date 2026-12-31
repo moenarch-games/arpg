@@ -5,14 +5,14 @@ its shared clips, sword, shield, referenced textures and JSON attachments. It se
 these selected per-entry files locally; the browser never downloads a release tar.
 
 The body comes in underwear. `clothing` in `character-bundles.js` names what the hero wears
-from asset-tooling's `humanoid-clothing` garment library: seven Ranger pieces, and a texture
+from the `humanoid-clothing` garment library of moenarch-games/kit-characters: seven Ranger pieces, and a texture
 and palette colour for each material zone. Setup downloads the library's tar and
 `scripts/dress-character.ts` joins body and garments into one glTF once: garments bind to
 the body's joints by name, covered body regions are not drawn, and the garments' morph
 targets are left out. The runtime loads the result like any other entry. A newer body or
 library release, a changed outfit or a missing file makes him again.
 
-The sword and shield come from the rolling `humanoid-equipment` release (asset-tooling
+The sword and shield come from the rolling `humanoid-equipment` release there (asset-tooling
 #517), which `equipment.index` and `equipment.ref` name: they download beside the
 character, and a newer upload of either release refreshes the local copy.
 The outfit, socket configuration and animation choices in `character-bundles.js`
